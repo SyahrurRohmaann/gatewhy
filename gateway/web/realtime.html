@@ -14,7 +14,7 @@
       <span><span class="name">GATEWHY</span><br><span class="sub">AI GATEWAY · 127.0.0.1:8080</span></span>
     </div>
     <nav class="main" aria-label="Utama">
-      <a href="/">RINGKASAN</a><a href="/pool">POOL</a><a href="/model">MODEL</a><a href="/log">LOG</a><a href="/settings">PENGATURAN</a>
+      <a href="/">RINGKASAN</a><a href="/pool">POOL</a><a href="/model">MODEL</a><a href="/log">LOG</a><a href="/settings">PENGATURAN</a><a href="/providers">PROVIDERS</a><a href="/deployments">DEPLOYMENTS</a><a href="/profiles">PROFIL</a><a href="/semantic">SEMANTIC</a><a href="/realtime">REALTIME</a><a href="/share">SHARE</a>
     </nav>
   </header>
   <div class="strip" aria-label="Status gateway">
@@ -51,13 +51,50 @@
     </div>
   </section>
 
+  <section class="panel" aria-label="Status live" style="margin-top:24px">
+    <div class="cap"><span>STATUS LIVE DARI /metrics</span><span>DEPLOYMENT</span></div>
+    <div class="body" id="rt-live">
+      <p style="margin:0;color:var(--ink-dim)">Memuat…</p>
+    </div>
+  </section>
+
   <footer>
     <span>GATEWHY · AI GATEWAY</span>
-    <span>HALAMAN PENJELAS KONTRAK · SESI TIDAK DIRINCI DI MANA PUN</span>
+    <span>HALAMAN PENJELAS KONTRAK · SESI TIDAK DIRINCI DI MANA PUN · ANGKA DI BAWAH DARI /metrics</span>
     <span class="push">DESIGN · IKEDA DATAMATICS</span>
   </footer>
 </div>
 <script src="/assets/console.js"></script>
-<script>(function(){ "use strict"; gwBoot(); })();</script>
+<script>
+(function(){
+  "use strict";
+  gwBoot();
+
+  async function load(){
+    var body = document.getElementById("rt-live");
+    try{
+      var series = await gwMetrics();
+      var inflight = {}, healthy = {}, total = {};
+      series.forEach(function(s){
+        var d = s.labels.deployment || "";
+        if(s.name==="gatewhy_deployment_in_flight") inflight[d]=s.value;
+        if(s.name==="gatewhy_pool_keys"){ total[d]=(total[d]||0)+1; if(s.labels.state==="available") healthy[d]=(healthy[d]||0)+1; }
+      });
+      var names = Object.keys(total).sort();
+      if(!names.length){
+        body.innerHTML = '<p style="margin:0;color:var(--ink-dim)">Belum ada deployment terdaftar.</p>';
+        return;
+      }
+      body.innerHTML = names.map(function(d){
+        return '<div class="alias-row"><span>'+gwEsc(d||"(implisit/global)")+'</span><span class="up">—</span><span class="cnt">'+(healthy[d]||0)+'/'+total[d]+' key sehat · in-flight '+(inflight[d]!==undefined?inflight[d]:"—")+'</span></div>';
+      }).join("") + '<p style="margin:12px 0 0;color:var(--ink-faint);font-size:11px;letter-spacing:.04em">Jumlah sesi realtime aktif tidak diekspos metrics mana pun — angka di atas adalah beban deployment, bukan sesi.</p>';
+    }catch(e){
+      body.innerHTML = '<p style="margin:0">Gagal memuat status: '+gwEsc(String(e.message||e))+"</p>";
+    }
+  }
+  load();
+  setInterval(load,5000);
+})();
+</script>
 </body>
 </html>

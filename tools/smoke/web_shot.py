@@ -83,12 +83,23 @@ weight = 1
                 print("FAIL gateway did not come up")
                 return 1
             ok = True
+            # Console pages sit behind the login gate (console-login):
+            # authenticate first, then fetch everything with the cookie.
+            import http.cookiejar as _cj
+            opener = urllib.request.build_opener(
+                urllib.request.HTTPCookieProcessor(_cj.CookieJar())
+            )
+            login_body = urllib.parse.urlencode(
+                {"token": "gateway-secret", "next": "/"}
+            ).encode()
+            with opener.open(base + "/login", data=login_body, timeout=5) as r:
+                assert r.status == 200, f"login landed {r.status}"
             for path in ["/", "/pool", "/model", "/log", "/settings", "/providers",
                          "/providers/detail?deployment=x", "/deployments", "/profiles",
                          "/semantic", "/realtime", "/share",
                          "/assets/console.css", "/assets/console.js"]:
                 try:
-                    with urllib.request.urlopen(base + path, timeout=5) as r:
+                    with opener.open(base + path, timeout=5) as r:
                         body = r.read()
                         status = r.status
                         ctype = r.headers.get("Content-Type", "")
