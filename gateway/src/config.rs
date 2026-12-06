@@ -417,9 +417,21 @@ pub struct ParameterLimits {
 /// limits, injection behavior, client access, sampling bounds,
 /// streaming/tools switches, and auto-compact behavior. Every knob
 /// is optional; absent = inherit/legacy behavior.
+///
+/// Since multi-model-alias, `model_profiles` (a list) may replace
+/// the single `model_profile`: the alias then resolves to one
+/// synthetic deployment per listed profile, in list order — models
+/// from different providers/dialects behind one public alias.
+/// Setting both fields is rejected at load.
 #[derive(Debug, Clone, Deserialize)]
 pub struct AliasProfile {
+    #[serde(default)]
     pub model_profile: String,
+    /// Multi-model alias (multi-model-alias): model profile names
+    /// whose deployments fan out behind this one alias. Mutually
+    /// exclusive with `model_profile`.
+    #[serde(default)]
+    pub model_profiles: Option<Vec<String>>,
     #[serde(default)]
     pub context_window_tokens: Option<u64>,
     /// Injection decision for this alias (7b). Absent = legacy
@@ -1309,11 +1321,58 @@ impl Config {
                     "models.alias_profiles contains an empty alias key".into(),
                 ));
             }
-            if !self.models.profiles.contains_key(&ap.model_profile) {
+            // multi-model-alias: exactly one declaration form.
+            let has_single = !ap.model_profile.trim().is_empty();
+            let has_list = ap.model_profiles.is_some();
+            if has_single && has_list {
+                return Err(ConfigError::Validation(format!(
+                    "alias profile '{alias}' sets both model_profile and model_profiles (choose one)"
+                )));
+            }
+            if has_list {
+                let list = ap.model_profiles.as_ref().unwrap();
+                if list.is_empty() {
+                    return Err(ConfigError::Validation(format!(
+                        "alias profile '{alias}' model_profiles must not be empty when set"
+                    )));
+                }
+                let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
+                for name in list {
+                    if name.trim().is_empty() {
+                        return Err(ConfigError::Validation(format!(
+                            "alias profile '{alias}' model_profiles entries must not be empty"
+                        )));
+                    }
+                    if !seen.insert(name.as_str()) {
+                        return Err(ConfigError::Validation(format!(
+                            "alias profile '{alias}' model_profiles duplicates '{name}'"
+                        )));
+                    }
+                    if !self.models.profiles.contains_key(name) {
+                        return Err(ConfigError::Validation(format!(
+                            "alias profile '{alias}' references unknown model profile '{name}'"
+                        )));
+                    }
+                }
+            } else if !self.models.profiles.contains_key(&ap.model_profile) {
                 return Err(ConfigError::Validation(format!(
                     "alias profile '{alias}' references unknown model profile '{}'",
                     ap.model_profile
                 )));
+            }
+            // Every resolved deployment of this alias must be
+            // connectable (non-empty base_url + upstream model) —
+            // catches profiles that resolve to nothing via the
+            // fan-out path, not just explicit deployments.
+            if let Some(deps) = self.deployments_for(alias) {
+                for d in &deps {
+                    if d.base_url.trim().is_empty() || d.upstream_model.trim().is_empty() {
+                        return Err(ConfigError::Validation(format!(
+                            "alias profile '{alias}' deployment '{}' resolves to empty base_url/upstream_model",
+                            d.name
+                        )));
+                    }
+                }
             }
             if ap.context_window_tokens == Some(0) {
                 return Err(ConfigError::Validation(format!(
@@ -1566,9 +1625,11 @@ impl Config {
     }
 
     /// Resolve an alias to its deployment list (ADR-0007; profiles in
-    /// 7a). Priority: explicit `[models.deployments]` entries; else an
-    /// `[models.alias_profiles]` entry (one synthetic deployment from
-    /// its model profile); else exactly one implicit deployment over
+    /// 7a; multi-model fan-out). Priority: explicit
+    /// `[models.deployments]` entries; else an `[models.alias_profiles]`
+    /// entry — with `model_profiles`, one synthetic deployment per
+    /// listed profile in list order, otherwise one from its single
+    /// model profile; else exactly one implicit deployment over
     /// the global `[upstream]` + legacy alias target + global pool —
     /// legacy behavior, unchanged.
     pub fn deployments_for(&self, alias: &str) -> Option<Vec<ResolvedDeployment>> {
@@ -1581,6 +1642,21 @@ impl Config {
             );
         }
         if let Some(ap) = self.models.alias_profiles.get(alias) {
+            if let Some(list) = &ap.model_profiles {
+                return Some(
+                    list.iter()
+                        .map(|profile_name| {
+                            let synthetic = Deployment {
+                                name: profile_name.clone(),
+                                weight: 1,
+                                model_profile: Some(profile_name.clone()),
+                                ..Default::default()
+                            };
+                            self.resolve_deployment(alias, &synthetic, Some(ap))
+                        })
+                        .collect(),
+                );
+            }
             let synthetic = Deployment {
                 name: "default".to_string(),
                 weight: 1,
@@ -2635,5 +2711,88 @@ context_window_tokens = 0
 "#;
         let cfg_bad: Config = toml::from_str(bad).unwrap();
         assert!(cfg_bad.validate().is_err());
+    }
+
+    #[test]
+    fn multi_model_alias_fans_out_across_providers() {
+        // multi-model-alias: one alias over two model profiles on
+        // two different provider profiles (different dialects).
+        let toml_in = r#"
+[auth]
+gateway_key = "k"
+[[pool.keys]]
+name = "g"
+key = "sk-g"
+
+[providers.openai-main]
+base_url = "https://api.openai.com"
+keys = [ { name = "ko", key = "sk-oai" } ]
+
+[providers.anth]
+base_url = "https://api.anthropic.com"
+provider = "anthropic"
+keys = [ { name = "ka", key = "sk-ant" } ]
+
+[models.profiles.gpt-x]
+provider = "openai-main"
+upstream_model = "gpt-x-big"
+context_window_tokens = 200000
+
+[models.profiles.claude-y]
+provider = "anth"
+upstream_model = "claude-y-sonnet"
+context_window_tokens = 180000
+
+[models.alias_profiles.fast]
+model_profiles = ["gpt-x", "claude-y"]
+context_window_tokens = 100000
+"#;
+        let mut cfg: Config = toml::from_str(toml_in).unwrap();
+        cfg.resolve_env_refs().unwrap();
+        assert!(cfg.validate().is_ok(), "{:?}", cfg.validate());
+
+        let deps = cfg.deployments_for("fast").unwrap();
+        assert_eq!(deps.len(), 2, "one synthetic deployment per profile");
+        // Order follows the list; dialects differ per deployment.
+        assert_eq!(deps[0].name, "gpt-x");
+        assert_eq!(deps[0].upstream_model, "gpt-x-big");
+        assert_eq!(deps[0].provider_profile.as_deref(), Some("openai-main"));
+        assert_eq!(deps[0].pool_id, "provider:openai-main");
+        assert_eq!(deps[1].name, "claude-y");
+        assert_eq!(deps[1].upstream_model, "claude-y-sonnet");
+        assert_eq!(deps[1].provider.as_deref(), Some("anthropic"));
+        assert_eq!(deps[1].pool_id, "provider:anth");
+        // Alias overrides (context 100000) apply uniformly to both.
+        assert_eq!(deps[0].context_window_tokens, Some(100000));
+        assert_eq!(deps[1].context_window_tokens, Some(100000));
+
+        // Ambiguous and malformed declarations are rejected.
+        for bad in [
+            // both forms at once
+            "[models.alias_profiles.a]\nmodel_profile = \"gpt-x\"\nmodel_profiles = [\"gpt-x\"]\n",
+            // empty list
+            "[models.alias_profiles.a]\nmodel_profiles = []\n",
+            // duplicate entry
+            "[models.alias_profiles.a]\nmodel_profiles = [\"gpt-x\", \"gpt-x\"]\n",
+            // unknown profile inside the list
+            "[models.alias_profiles.a]\nmodel_profiles = [\"gpt-x\", \"ghost\"]\n",
+        ] {
+            let prefix = r#"
+[auth]
+gateway_key = "k"
+[[pool.keys]]
+name = "g"
+key = "sk-g"
+[providers.main]
+base_url = "https://api.example.com"
+keys = [ { name = "k1", key = "sk-1" } ]
+[models.profiles.gpt-x]
+provider = "main"
+upstream_model = "gpt-x-big"
+"#;
+            let toml_bad = format!("{prefix}{bad}");
+            let cfg_bad: Config = toml::from_str(&toml_bad).unwrap();
+            assert!(cfg_bad.validate().is_err(), "must reject: {bad}");
+        }
     }
 }

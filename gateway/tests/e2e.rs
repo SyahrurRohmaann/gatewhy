@@ -3522,6 +3522,96 @@ async fn anthropic_deployment_via_openai_surface() {
     assert_eq!(body["messages"][0]["content"], "Say hi");
 }
 
+/// Multi-model alias (multi-model-alias): one public alias over an
+/// OpenAI deployment (always 500) and an Anthropic deployment (healthy).
+/// With priority strategy the OpenAI leg exhausts first, then the
+/// Anthropic leg serves — translated back to OpenAI shape, model = alias.
+#[tokio::test]
+async fn multi_model_alias_falls_back_across_dialects() {
+    use axum::http::StatusCode;
+
+    let seen: Arc<std::sync::Mutex<Vec<(axum::http::HeaderMap, Value)>>> =
+        Arc::new(std::sync::Mutex::new(Vec::new()));
+    let openai_down = axum::Router::new().route(
+        "/v1/chat/completions",
+        post(|| async { (StatusCode::INTERNAL_SERVER_ERROR, "boom") }),
+    );
+    let anthropic_ok = anthropic_upstream(seen.clone()).await;
+    let fake = openai_down.merge(anthropic_ok);
+    let addr = spawn_router(fake).await;
+
+    let toml_in = format!(
+        r#"
+[auth]
+gateway_key = "gateway-secret"
+[[pool.keys]]
+name = "global"
+key = "sk-global"
+[upstream]
+base_url = "http://{addr}"
+connect_timeout_secs = 5
+request_timeout_secs = 30
+max_retries = 0
+retry_backoff_base_ms = 1
+retry_backoff_max_ms = 1
+
+[providers.oai]
+base_url = "http://{addr}"
+keys = [ {{ name = "ko", key = "sk-oai" }} ]
+
+[providers.anth]
+base_url = "http://{addr}"
+provider = "anthropic"
+keys = [ {{ name = "ka", key = "sk-ant" }} ]
+
+[models.profiles.gpt-x]
+provider = "oai"
+upstream_model = "gpt-x-big"
+
+[models.profiles.claude-y]
+provider = "anth"
+upstream_model = "claude-sonnet-4-20250514"
+
+[models.alias_profiles.fast]
+model_profiles = ["gpt-x", "claude-y"]
+
+[models.strategies]
+"fast" = "priority"
+"#
+    );
+    let app = app_with_cfg(toml::from_str(&toml_in).unwrap());
+
+    let (status, bytes) = gateway_request(
+        app,
+        "/v1/chat/completions",
+        vec![("authorization", "Bearer gateway-secret")],
+        json!({
+            "model": "fast",
+            "messages": [{"role": "user", "content": "Say hi"}]
+        }),
+    )
+    .await;
+
+    assert_eq!(
+        status,
+        axum::http::StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&bytes)
+    );
+    let v: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(v["model"], "fast", "public alias on the wire: {v}");
+    assert_eq!(v["choices"][0]["message"]["content"], "hello from claude");
+    assert_eq!(v["usage"]["prompt_tokens"], 9);
+
+    // The Anthropic leg really was spoken to in its own dialect.
+    let (headers, body) = seen.lock().unwrap()[0].clone();
+    assert_eq!(
+        headers.get("x-api-key").map(|h| h.to_str().unwrap()),
+        Some("sk-ant")
+    );
+    assert_eq!(body["model"], "claude-sonnet-4-20250514");
+}
+
 #[tokio::test]
 async fn anthropic_streaming_and_native_messages_forwarded() {
     let seen: Arc<std::sync::Mutex<Vec<(axum::http::HeaderMap, Value)>>> =

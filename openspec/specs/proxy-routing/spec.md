@@ -233,6 +233,17 @@ The system SHALL accept `POST /login` with a gateway token (master key or a vali
 - **WHEN** a client posts a wrong or expired token
 - **THEN** the system answers 401 without revealing which check failed
 
+### Requirement: Multi-model alias serving
+The system SHALL serve an alias whose resolved deployments span different model profiles and provider dialects through the existing per-deployment attempt machinery: each deployment is translated by its own adapter, fallback crosses deployments regardless of dialect, and every client-visible response (including streamed chunks) carries the public alias as `model` in OpenAI shape.
+
+#### Scenario: Fallback crosses dialects
+- **WHEN** an alias lists an OpenAI deployment first and an Anthropic deployment second, and the OpenAI deployment exhausts its attempts with failures
+- **THEN** the request is served by the Anthropic deployment and the client receives an OpenAI-shaped completion naming the alias
+
+#### Scenario: Alias name in responses
+- **WHEN** any deployment of a multi-model alias serves a response
+- **THEN** the response `model` field is the client-facing alias, never an upstream model name
+
 ### Requirement: Stream TTFT timeout
 The system SHALL, when `[upstream].stream_ttft_timeout_secs` is set above 0, end a streaming relay with the structured terminal error event (and no `[DONE]`, no usage record) if no upstream byte arrives within that many seconds of the relay starting.
 

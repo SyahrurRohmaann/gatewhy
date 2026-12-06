@@ -88,11 +88,13 @@
         var brace=head.indexOf("{"), name=brace<0?head:head.slice(0,brace);
         var labels=brace<0?{}:parseLabels(head.slice(brace));
         if(name==="gatewhy_requests_total" && labels.alias){
-          want[labels.alias]=want[labels.alias]||{req:0,tok:0,up:""};
-          want[labels.alias].req+=val; want[labels.alias].up=labels.upstream_model||want[labels.alias].up;
+          want[labels.alias]=want[labels.alias]||{req:0,tok:0,ups:{}};
+          want[labels.alias].req+=val;
+          var upKey = labels.upstream_model || "";
+          if (upKey) want[labels.alias].ups[upKey] = (want[labels.alias].ups[upKey]||0) + val;
         }
         if(name==="gatewhy_tokens_total" && labels.alias && labels.kind==="total"){
-          want[labels.alias]=want[labels.alias]||{req:0,tok:0,up:""};
+          want[labels.alias]=want[labels.alias]||{req:0,tok:0,ups:{}};
           want[labels.alias].tok+=val;
         }
       });
@@ -113,9 +115,14 @@
       }
       names.forEach(function(a){
         var w = all[a];
+        var upNames = Object.keys(w.ups || {}).sort();
+        var cell = upNames.length
+          ? upNames.map(function(u){ return esc(u) + ' <span class="small">×' + fmt(w.ups[u]) + '</span>'; }).join('<br>')
+          : "—";
+        if (upNames.length > 1) cell += '<br><span class="small">MULTI-MODEL</span>';
         sec.insertAdjacentHTML("beforeend",
           '<div class="row"><div><span class="kname">'+esc(a)+'</span></div>'+
-          '<div class="modelcell">'+esc(w.up||"—")+'</div>'+
+          '<div class="modelcell">'+cell+'</div>'+
           '<div><span class="num">'+fmt(w.req)+'</span></div>'+
           '<div><span class="num">'+fmt(w.tok)+'</span></div></div>');
       });

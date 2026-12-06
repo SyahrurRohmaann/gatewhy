@@ -305,6 +305,17 @@ Realtime & embedding fase pertama **OpenAI-compatible saja**
   id = capability). Audit: 104 unit + 83 e2e + golden hijau,
   clippy/fmt/release/smoke bersih.
 
+- ✅ Multi-model alias (`multi-model-alias`): satu alias dapat
+  menunjuk daftar profil model dari provider/dialek berbeda
+  (`model_profiles = ["gpt-x", "claude-y"]`) — satu deployment
+  sintetis per profil, fallback lintas dialek, respons selalu
+  bentuk OpenAI dengan nama alias. Halaman Model menampilkan
+  komposisi multi-model dari agregat metrics. Audit: 105 unit +
+  84 e2e + golden hijau, clippy/fmt/release bersih. (Smoke load
+  sesekali melaporkan 1–2 error koneksi sesaat pada harness-nya
+  sendiri — berubah antar-run pada binary yang sama, sudah ada
+  sebelum change ini; bukan regresi jalur request.)
+
 ## Non-goals roadmap
 
 - Tidak ada "tahap 1.5 diam-diam": fitur P1 tidak diselipkan ke change P0-remain.
