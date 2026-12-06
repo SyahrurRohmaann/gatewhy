@@ -317,13 +317,15 @@ async fn run_session(client_socket: WebSocket, ctx: SessionCtx, _sel: crate::poo
     let (mut client_tx, mut client_rx) = client_socket.split();
     let (mut up_tx, mut up_rx) = upstream.split();
 
-    // Forward client -> upstream.
-    let stop = Arc::new(tokio::sync::Notify::new());
-    let stop_up = stop.clone();
+    // Forward client -> upstream. The stop signal is a `watch`
+    // flag (persistent state), NOT a Notify: a notification fired
+    // before the task reaches its await would be lost and could
+    // hang this task (and thus the session) forever.
+    let (stop_tx, mut stop_rx) = tokio::sync::watch::channel(false);
     let c2u = tokio::spawn(async move {
         loop {
             tokio::select! {
-                _ = stop_up.notified() => break,
+                _ = stop_rx.changed() => break,
                 frame = client_rx.next() => {
                     match frame {
                         Some(Ok(msg)) => {
@@ -374,7 +376,7 @@ async fn run_session(client_socket: WebSocket, ctx: SessionCtx, _sel: crate::poo
             _ => break,
         }
     }
-    stop.notify_waiters();
+    let _ = stop_tx.send(true);
     let _ = c2u.await;
     guard.finish();
 }
