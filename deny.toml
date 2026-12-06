@@ -1,0 +1,44 @@
+# cargo-deny policy (roadmap Tahap 1 poin 10).
+# Gate: `cargo deny check` must pass in CI (run from repo root; the
+# manifest is gateway/Cargo.toml via --manifest-path on `cargo deny`).
+# Adjust allow-lists only with a recorded reason — new licenses or
+# advisories are findings, not noise.
+
+[advisories]
+version = 2
+# Yanked crates are always a hard failure.
+yanked = "deny"
+# Audit scope covers the whole resolved graph.
+unmaintained = "workspace"
+unsound = "workspace"
+# No ignore-list: every RustSec advisory in the tree must be fixed or
+# explicitly justified here by advisory id with a comment.
+
+[licenses]
+confidence-threshold = 0.8
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "CC0-1.0",
+    # rustls-webpki bundles Mozilla CA roots under CDLA-Permissive-2.0;
+    # permissive data license, required for rustls verification.
+    "CDLA-Permissive-2.0",
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "allow"
+highlight = "all"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-git = []

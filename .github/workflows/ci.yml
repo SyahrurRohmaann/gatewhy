@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  fmt-clippy-test:
+    name: fmt + clippy + test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Toolchain version is pinned by rust-toolchain.toml at the root.
+      - uses: dtolnay/rust-toolchain@master
+      - name: Format check
+        run: cargo fmt --manifest-path gateway/Cargo.toml -- --check
+      - name: Clippy (warnings denied)
+        run: cargo clippy --manifest-path gateway/Cargo.toml --all-targets --locked -- -D warnings
+      - name: Test (unit + e2e)
+        run: cargo test --manifest-path gateway/Cargo.toml --locked
+      - name: Bench compile check
+        run: cargo bench --manifest-path gateway/Cargo.toml --no-run --locked
+
+  supply-chain:
+    name: cargo audit + cargo deny
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+      - name: Install audit tools
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit,cargo-deny
+      - name: cargo audit
+        run: cargo audit -f gateway/Cargo.lock
+      - name: cargo deny check
+        run: cargo deny --manifest-path gateway/Cargo.toml check
+
+  docker:
+    name: Docker build + smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t gatewhy:ci .
+      - name: Smoke test (health + models + chat via fake-free loopback config)
+        run: python3 tools/smoke/smoke_test.py --image gatewhy:ci
+
+  secret-scan:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

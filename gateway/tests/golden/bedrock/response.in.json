@@ -1,0 +1,11 @@
+{
+  "output": {
+    "message": {
+      "role": "assistant",
+      "content": [{"text": "Hello "}, {"text": "world"}]
+    }
+  },
+  "stopReason": "end_turn",
+  "usage": {"inputTokens": 12, "outputTokens": 3, "totalTokens": 15},
+  "requestId": "req_bd1"
+}

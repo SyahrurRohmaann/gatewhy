@@ -1,0 +1,5 @@
+[
+  {"id": "resp_s1", "object": "chat.completion.chunk", "model": "gemini-2.5-flash", "choices": [{"index": 0, "delta": {"content": "Hel"}, "finish_reason": null}]},
+  {"id": "resp_s1", "object": "chat.completion.chunk", "model": "gemini-2.5-flash", "choices": [{"index": 0, "delta": {}, "finish_reason": null}]},
+  {"id": "resp_s1", "object": "chat.completion.chunk", "model": "gemini-2.5-flash", "choices": [{"index": 0, "delta": {"content": "lo"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 11, "completion_tokens": 4, "total_tokens": 15}}
+]

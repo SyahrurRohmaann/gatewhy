@@ -1,0 +1,12 @@
+{
+  "candidates": [
+    {
+      "content": {"parts": [{"text": "Hello "}, {"text": "world"}], "role": "model"},
+      "finishReason": "STOP",
+      "index": 0
+    }
+  ],
+  "usageMetadata": {"promptTokenCount": 12, "candidatesTokenCount": 3, "totalTokenCount": 15},
+  "modelVersion": "gemini-2.5-flash",
+  "responseId": "resp_gem1"
+}

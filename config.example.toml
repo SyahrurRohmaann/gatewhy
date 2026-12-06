@@ -1,0 +1,65 @@
+# Contoh konfigurasi gateway — salin ke config.toml, JANGAN commit config.toml asli.
+# Semua nilai di file ini placeholder. Lihat docs/06-config.md untuk referensi kunci
+# dan .env.example untuk nama variabel environment yang perlu diisi supervisor.
+
+[server]
+host = "127.0.0.1"          # bind lokal; TLS diasumsikan di reverse-proxy/LB depan
+port = 8080
+body_limit_mb = 16          # MiB; sumber tunggal dari config aktif, minimum 1
+
+[auth]
+gateway_key = "env:GATEWAY_KEY"   # direkomendasikan; plaintext lokal tetap didukung
+
+[upstream]
+base_url = "https://api.openai.com"        # ganti ke upstream OpenAI-compatible Anda
+connect_timeout_secs = 15
+request_timeout_secs = 180
+max_retries = 2                              # total attempt = 1 + nilai ini
+max_cooldown_secs = 1800                     # langit-langit cooldown 429 (termasuk Retry-After besar)
+retry_backoff_base_ms = 100                  # basis jeda antar-attempt (jitter penuh)
+retry_backoff_max_ms = 2000                  # langit-langit jeda antar-attempt (>= base)
+stream_heartbeat_secs = 15                   # interval diam upstream sebelum komentar SSE ": ping"
+# stream_ttft_timeout_secs = 0                # batas byte pertama stream (6c); 0 = mati
+# stream_idle_timeout_secs = 0                # batas jeda antar-byte stream (6c); 0 = mati
+# proxy = { url = "socks5://user:pass@host:1080" }  # opsional; hanya berlaku saat startup
+
+[[pool.keys]]
+name = "primary"
+key = "env:UPSTREAM_KEY_1"
+weight = 1
+
+[[pool.keys]]
+name = "secondary"
+key = "env:UPSTREAM_KEY_2"
+weight = 1
+
+[models]
+[models.aliases]
+# "alias-yang-dilihat-klien" = "nama-model-upstream"
+"fast-model" = "gpt-4o-mini"
+
+# Contoh deployment multi-provider (ADR-0007/0009). Aktifkan bila perlu;
+# tanpa blok ini gateway memakai [upstream] + [models.aliases] + pool global.
+# [models.deployments]
+# "claude" = [
+#   { name = "main", provider = "anthropic", base_url = "https://api.anthropic.com", upstream_model = "claude-sonnet-4-20250514", keys = [ { name = "ka", key = "env:ANTHROPIC_KEY" } ] },
+# ]
+# "az" = [
+#   { name = "main", provider = "azure", base_url = "https://res.openai.azure.com", upstream_model = "gpt-4o", deployment_name = "my-dep", api_version = "2024-10-21", keys = [ { name = "ka", key = "env:AZURE_KEY" } ] },
+# ]
+# "gem" = [
+#   { name = "main", provider = "gemini", base_url = "https://generativelanguage.googleapis.com", upstream_model = "gemini-2.5-flash", keys = [ { name = "ka", key = "env:GEMINI_KEY" } ] },
+# ]
+# "bd" = [
+#   { name = "main", provider = "bedrock", region = "us-east-1", base_url = "https://bedrock-runtime.us-east-1.amazonaws.com", upstream_model = "anthropic.claude-3-sonnet-20240229-v1:0", keys = [ { name = "ka", key = "env:BEDROCK_KEY" } ] },
+# ]
+
+[prompt]
+# Kosong = injeksi mati. Boleh plaintext lokal atau env:GATEWAY_SYSTEM_PROMPT.
+system_prompt = ""
+
+[prompt.inject]
+"fast-model" = false
+
+[health]
+probe_interval_secs = 10

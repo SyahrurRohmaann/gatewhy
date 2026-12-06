@@ -1,0 +1,9 @@
+{
+  "messages": [
+    {"role": "user", "content": [{"text": "Hello"}]},
+    {"role": "assistant", "content": [{"text": "Hi there."}]},
+    {"role": "user", "content": [{"text": "Again please"}]}
+  ],
+  "system": [{"text": "You are concise."}],
+  "inferenceConfig": {"temperature": 0.2, "maxTokens": 512, "stopSequences": ["END"]}
+}

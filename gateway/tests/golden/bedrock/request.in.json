@@ -1,0 +1,12 @@
+{
+  "model": "bd-model",
+  "temperature": 0.2,
+  "max_completion_tokens": 512,
+  "stop": ["END"],
+  "messages": [
+    {"role": "system", "content": "You are concise."},
+    {"role": "user", "content": "Hello"},
+    {"role": "assistant", "content": "Hi there."},
+    {"role": "user", "content": [{"type": "text", "text": "Again please"}]}
+  ]
+}

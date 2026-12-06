@@ -1,0 +1,9 @@
+[
+  {"headers": {"event-type": "messageStart", "message-type": "event", "content-type": "application/json"}, "payload": {"role": "assistant"}},
+  {"headers": {"event-type": "contentBlockStart", "message-type": "event", "content-type": "application/json"}, "payload": {"contentBlockIndex": 0, "start": {"text": ""}}},
+  {"headers": {"event-type": "contentBlockDelta", "message-type": "event", "content-type": "application/json"}, "payload": {"delta": {"text": "Hello "}, "contentBlockIndex": 0}},
+  {"headers": {"event-type": "contentBlockDelta", "message-type": "event", "content-type": "application/json"}, "payload": {"delta": {"toolUse": {"input": "{}"}}, "contentBlockIndex": 1}},
+  {"headers": {"event-type": "contentBlockDelta", "message-type": "event", "content-type": "application/json"}, "payload": {"delta": {"text": "world"}, "contentBlockIndex": 0}},
+  {"headers": {"event-type": "metadata", "message-type": "event", "content-type": "application/json"}, "payload": {"metrics": {"latencyMs": 42}}},
+  {"headers": {"event-type": "messageStop", "message-type": "event", "content-type": "application/json"}, "payload": {"stopReason": "end_turn", "additionalMetrics": {"inputTokenCount": 11, "outputTokenCount": 4}}}
+]

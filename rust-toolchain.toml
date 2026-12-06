@@ -1,0 +1,6 @@
+# Pinned toolchain (roadmap Tahap 1 poin 10): local, CI, and Docker
+# builds all resolve to this exact compiler.
+[toolchain]
+channel = "1.98.0"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

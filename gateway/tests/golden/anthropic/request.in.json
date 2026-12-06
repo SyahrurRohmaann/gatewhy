@@ -1,0 +1,11 @@
+{
+  "model": "claude-sonnet-4-20250514",
+  "max_completion_tokens": 2048,
+  "temperature": 0.2,
+  "messages": [
+    {"role": "system", "content": "You are concise."},
+    {"role": "user", "content": "Hello"},
+    {"role": "assistant", "content": "Hi there."},
+    {"role": "user", "content": [{"type": "text", "text": "Again please"}]}
+  ]
+}

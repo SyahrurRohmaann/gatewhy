@@ -1,0 +1,9 @@
+{
+  "contents": [
+    {"role": "user", "parts": [{"text": "Hello"}]},
+    {"role": "model", "parts": [{"text": "Hi there."}]},
+    {"role": "user", "parts": [{"text": "Again please"}]}
+  ],
+  "systemInstruction": {"parts": [{"text": "You are concise."}]},
+  "generationConfig": {"temperature": 0.2, "maxOutputTokens": 512, "stopSequences": ["END"]}
+}

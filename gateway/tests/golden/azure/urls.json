@@ -1,0 +1,12 @@
+{
+  "defaults": {
+    "chat/completions": "https://res.openai.azure.com/openai/deployments/gpt-4o/chat/completions?api-version=2024-10-21",
+    "embeddings": "https://res.openai.azure.com/openai/deployments/gpt-4o/embeddings?api-version=2024-10-21",
+    "completions": "https://res.openai.azure.com/openai/deployments/gpt-4o/completions?api-version=2024-10-21"
+  },
+  "overrides": {
+    "chat/completions": "https://res.openai.azure.com/openai/deployments/my-dep/chat/completions?api-version=2025-01-01-preview",
+    "embeddings": "https://res.openai.azure.com/openai/deployments/my-dep/embeddings?api-version=2025-01-01-preview",
+    "completions": "https://res.openai.azure.com/openai/deployments/my-dep/completions?api-version=2025-01-01-preview"
+  }
+}

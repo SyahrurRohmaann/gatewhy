@@ -1,0 +1,28 @@
+# Secret runtime — jangan pernah commit.
+config.toml
+*.local.toml
+.env
+.env.*
+!.env.example
+
+# Share snapshots (persistent-share, 7e): runtime data, bukan source.
+shares/
+
+# Rust build artifacts
+gateway/target/
+**/target/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.log
+
+# Agent tooling state (bukan bagian dari proyek)
+.agent/
+.agents/
+.claude/
+.codex/
+.dsh/
+.gemini/
+.omo/
+.opencode/

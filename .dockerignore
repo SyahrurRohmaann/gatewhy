@@ -1,0 +1,15 @@
+# Build artifacts and local state — never bake into the image.
+gateway/target/
+.impeccable/
+tools/
+docs/
+openspec/
+design/
+*.png
+
+# Secrets — config is mounted at runtime, never copied in.
+config.toml
+*.local.toml
+.env
+.env.*
+!.env.example

@@ -1,0 +1,65 @@
+schema: spec-driven
+
+# Project context — dibaca agen sebelum menyentuh kode. Patokan naratif: docs/.
+context: |
+  Gatewhy adalah AI gateway reverse-proxy Rust (axum + tokio + reqwest/rustls,
+  satu binary crate di gateway/) untuk upstream OpenAI-compatible saja.
+  Klien memakai gateway key bersama + alias model; gateway mengelola key pool
+  upstream (weighted-random, cooldown 429 60-300s, retire 401/402/403 30m),
+  retry/failover, SSE passthrough dengan rewrite field model, prompt injection
+  per-alias (insert system message di index 0), dan hot-reload config TOML.
+  Patokan implementasi ada di docs/ (01 overview, 02 requirements status per
+  item, 03 arsitektur, 04 kontrak API, 05 prompt-injection, 06 config,
+  07 routing/resiliensi, 08 streaming, 09 keamanan, 10 testing, 11 roadmap,
+  12 edge cases, adr/). Bila narasi docs dan spec openspec berbeda, spec yang
+  menang — dan selisihnya wajib dicatat sebagai drift, bukan dibiarkan.
+
+  Batasan keras:
+  - Di luar scope sampai ada ADR revisi + change khusus: translasi format
+    multi-provider (Anthropic/Gemini/Azure/Bedrock), virtual key per-klien,
+    RBAC/Admin API/dashboard, rate limiting per tenant, budget/biaya, cache,
+    guardrails. Urutan masuknya diatur docs/11-roadmap.md.
+  - Plaintext pool/gateway key tidak pernah masuk log, respons error, metrik,
+    atau git. config.toml nyata tidak di-commit (hanya config.example.toml).
+  - Tidak ada lock yang dipegang lintas panggilan upstream; retry tidak pernah
+    terjadi setelah byte stream pertama terkirim ke klien; chunk SSE yang
+    malformed diteruskan utuh, tidak dinormalisasi diam-diam.
+  - Perilaku jalur request hanya berubah lewat OpenSpec change (proposal →
+    spec delta → tasks → archive); setiap requirement baru wajib punya test.
+
+# Per-artifact rules
+rules:
+  proposal:
+    - Selalu nyatakan apa yang di luar scope (out of scope) secara eksplisit.
+    - Sebutkan tahap roadmap (docs/11-roadmap.md) asal change ini; satu change
+      tidak boleh mencampur dua tahap.
+    - Bila change menyentuh semantik yang dikunci ADR di docs/adr/, proposal
+      wajib menunjuk ADR yang direvisi dan meminta ADR baru.
+  tasks:
+    - Pecah tasks menjadi langkah berukuran sedang (maksimal ~2 jam kerja).
+    - Setiap task perilaku wajib menyebut test yang membuktikannya
+      (unit di modul terkait dan/atau e2e fake-upstream di gateway/tests/e2e.rs).
+    - Sertakan verifikasi akhir: cargo test, cargo clippy -- -D warnings,
+      cargo fmt --check, cargo build --release.
+  specs:
+    - Tulis skenario WHEN/THEN yang bisa diuji; hindari bahasa samar.
+    - Jangan menulis requirement untuk perilaku yang belum ada test-nya.
+  design:
+    - Nyatakan alternatif yang ditolak beserta alasannya.
+    - Nyatakan batasan yang diketahui (mis. reload tidak memperbarui client)
+      sebagai trade-off eksplisit, bukan catatan kaki.
+
+# Per-operation guidance
+operations:
+  apply:
+    - Implementasikan hanya yang ada di tasks change aktif; fitur "sekalian"
+      dari roadmap tidak boleh diselipkan.
+    - Bila kode dan spec bertentangan, berhenti dan buat change perbaikan spec
+      (atau catat drift di docs/05-prompt-injection.md bila itu lokasinya).
+      Jangan mengubah perilaku agar cocok dengan spec lama secara diam-diam.
+    - Jalankan cargo test sebelum menyatakan langkah selesai.
+  archive:
+    - Ringkas hasil akhir: capability apa berubah, test mana yang hijau,
+      dan gap apa yang disengaja masih terbuka (tautkan ke docs/11-roadmap.md).
+    - Pastikan openspec/specs/ adalah hasil akhir spec delta; docs naratif
+      yang terdampak ikut diperbarui dalam change yang sama.
