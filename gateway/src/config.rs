@@ -1755,6 +1755,11 @@ pub struct AppConfig {
     /// the startup config; a reload changing it takes effect on
     /// next restart — stated).
     pub share_store: Arc<crate::share::ShareStore>,
+    /// Console login sessions (console-login): server-side map from
+    /// session id to identity name. Process-lifetime (a restart
+    /// logs everyone out, then they log in again) and NOT rebuilt
+    /// on swap — sessions survive hot reloads.
+    pub sessions: Arc<crate::auth::SessionStore>,
     /// Generic webhook exporter queue (telemetry-webhook change).
     /// The background task is spawned once by main at startup from
     /// `telemetry_receiver`; a URL added by reload takes effect on
@@ -1785,6 +1790,7 @@ impl AppConfig {
             response_cache: Arc::new(crate::cache::ResponseCache::new(cache_ttl, cache_max)),
             semantic_cache: Arc::new(crate::cache::SemanticCache::new(cache_max)),
             share_store: Arc::new(crate::share::ShareStore::new(share_dir)),
+            sessions: Arc::new(crate::auth::SessionStore::new()),
             telemetry_queue: Arc::new(tele_queue),
             telemetry_receiver: std::sync::Mutex::new(Some(tele_receiver)),
         }))

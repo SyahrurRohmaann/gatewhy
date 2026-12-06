@@ -65,6 +65,7 @@ keinginan. Yang belum ada dinyatakan sebagai gap, bukan disembunyikan.
 | Security headers respons | ✅ `nosniff`/`no-store`/`no-referrer` pada semua respons route utama |
 | `cargo audit` / `cargo deny` / `#![forbid(unsafe_code)]` | ✅ Ketiganya aktif: `forbid` di `lib.rs`; audit/deny terverifikasi lokal dan dijadwalkan di CI (`.github/workflows/ci.yml`); secret-scan gitleaks di CI |
 | Batas body request | ✅ Tunggal dari `server.body_limit_mb` config aktif, termasuk setelah hot reload; `0` ditolak validasi (lihat [06](06-config.md)) |
+| Login konsol (sesi cookie) | ✅ Halaman konsol (`/`, `/pool`, …) di balik sesi server-side 24 jam: cookie `gw_session` HttpOnly berisi id sesi acak (bukan token gateway), login memakai kredensial yang sama (`authenticate` + expiry), gagal dijawab generik 401. Sesi **tidak** diterima sebagai kredensial API mana pun; aksi tulis Admin dari browser tetap memakai header Authorization dari input per tab. `GET /share/{id}` sebaliknya **publik tanpa auth** (keputusan operator): snapshot bebas-secret, id-nya adalah capability-nya; pembuatan/pencabutan tetap Admin-only |
 
 ## Sebelum mengekspos gateway ke jaringan yang lebih luas
 

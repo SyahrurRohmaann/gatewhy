@@ -5771,14 +5771,22 @@ data_dir = "{dir_str}"
     assert!(!html.contains("sk-pool-secret-123"));
     assert!(!html.contains("OPERATOR-SECRET-PROMPT"));
 
-    // Unauthenticated read -> 401.
+    // Public read (console-login): no credentials at all -> 200.
     let req = axum::http::Request::builder()
         .method("GET")
         .uri(format!("/share/{id}"))
         .body(axum::body::Body::empty())
         .unwrap();
     let resp = app.clone().oneshot(req).await.unwrap();
-    assert_eq!(resp.status(), axum::http::StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        resp.status(),
+        axum::http::StatusCode::OK,
+        "share reads are public since console-login"
+    );
+    let bytes = axum::body::to_bytes(resp.into_body(), 1024 * 1024)
+        .await
+        .unwrap();
+    assert!(String::from_utf8_lossy(&bytes).contains("gpt-x"));
 
     // Restart: a brand-new AppConfig over the same data_dir still
     // serves the share (file-backed persistence).
@@ -5834,15 +5842,145 @@ data_dir = "{dir_str}"
 }
 
 // ---------------------------------------------------------------------------
+// console-login change (gerbang sesi + share publik)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn console_login_gate_and_logout() {
+    let app = app_for("http://127.0.0.1:9").await;
+
+    // No session: console page redirects to /login with next preserved.
+    let req = axum::http::Request::builder()
+        .method("GET")
+        .uri("/pool")
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), axum::http::StatusCode::FOUND);
+    let loc = resp
+        .headers()
+        .get("location")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    assert!(loc.starts_with("/login"), "redirect to login: {loc}");
+    assert!(loc.contains("next="), "next preserved: {loc}");
+
+    // Login page itself is public.
+    let req = axum::http::Request::builder()
+        .method("GET")
+        .uri("/login")
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), axum::http::StatusCode::OK);
+
+    // Wrong token -> generic 401, no cookie.
+    let req = axum::http::Request::builder()
+        .method("POST")
+        .uri("/login")
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body(axum::body::Body::from("token=wrong&next=%2F"))
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), axum::http::StatusCode::UNAUTHORIZED);
+    assert!(resp.headers().get("set-cookie").is_none());
+
+    // Correct token -> 303 + HttpOnly session cookie, then the
+    // console loads with it.
+    let cookie = login_cookie(&app, "gateway-secret").await;
+    let req = axum::http::Request::builder()
+        .method("GET")
+        .uri("/pool")
+        .header("cookie", cookie.clone())
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), axum::http::StatusCode::OK);
+
+    // Open-redirect guard: next=//evil.example falls back to /.
+    let req = axum::http::Request::builder()
+        .method("POST")
+        .uri("/login")
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body(axum::body::Body::from(
+            "token=gateway-secret&next=%2F%2Fevil.example",
+        ))
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), axum::http::StatusCode::SEE_OTHER);
+    let loc = resp
+        .headers()
+        .get("location")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    assert_eq!(loc, "/", "external next must be rejected: {loc}");
+
+    // Logout destroys the session: the same cookie no longer opens /.
+    let req = axum::http::Request::builder()
+        .method("POST")
+        .uri("/logout")
+        .header("cookie", cookie.clone())
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), axum::http::StatusCode::SEE_OTHER);
+    let req = axum::http::Request::builder()
+        .method("GET")
+        .uri("/")
+        .header("cookie", cookie)
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(
+        resp.status(),
+        axum::http::StatusCode::FOUND,
+        "destroyed session must redirect again"
+    );
+}
+
+// ---------------------------------------------------------------------------
 // web-console change (frontend nyata pertama)
 // ---------------------------------------------------------------------------
+
+/// Log in through the real form endpoint and return the fresh
+/// `gw_session=…` cookie pair for subsequent requests.
+async fn login_cookie(app: &axum::Router, token: &str) -> String {
+    let body = format!("token={token}&next=%2F");
+    let req = axum::http::Request::builder()
+        .method("POST")
+        .uri("/login")
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body(axum::body::Body::from(body))
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(
+        resp.status(),
+        axum::http::StatusCode::SEE_OTHER,
+        "login must redirect on success"
+    );
+    let cookie = resp
+        .headers()
+        .get("set-cookie")
+        .and_then(|v| v.to_str().ok())
+        .expect("session cookie set")
+        .to_string();
+    assert!(cookie.contains("gw_session="), "cookie: {cookie}");
+    cookie
+        .split(';')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_string()
+}
 
 #[tokio::test]
 async fn web_console_served_at_root() {
     let app = app_for("http://127.0.0.1:9").await;
+    let cookie = login_cookie(&app, "gateway-secret").await;
     let req = axum::http::Request::builder()
         .method("GET")
         .uri("/")
+        .header("cookie", cookie)
         .body(axum::body::Body::empty())
         .unwrap();
     let resp = app.oneshot(req).await.unwrap();
@@ -5868,6 +6006,7 @@ async fn web_console_served_at_root() {
 #[tokio::test]
 async fn web_console_subpages_and_assets_served() {
     let app = app_for("http://127.0.0.1:9").await;
+    let cookie = login_cookie(&app, "gateway-secret").await;
     for (path, marker) in [
         ("/pool", "POOL KEY"),
         ("/model", "MODEL"),
@@ -5884,6 +6023,7 @@ async fn web_console_subpages_and_assets_served() {
         let req = axum::http::Request::builder()
             .method("GET")
             .uri(path)
+            .header("cookie", cookie.clone())
             .body(axum::body::Body::empty())
             .unwrap();
         let resp = app.clone().oneshot(req).await.unwrap();
@@ -5909,6 +6049,7 @@ async fn web_console_subpages_and_assets_served() {
         let req = axum::http::Request::builder()
             .method("GET")
             .uri(path)
+            .header("cookie", cookie.clone())
             .body(axum::body::Body::empty())
             .unwrap();
         let resp = app.clone().oneshot(req).await.unwrap();

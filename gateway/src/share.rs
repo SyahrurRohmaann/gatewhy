@@ -3,8 +3,9 @@
 //! A share is an immutable, secret-free snapshot of alias
 //! resolution, stored as one JSON file per share under
 //! `[share].data_dir` so it survives restarts. Only master/admin
-//! may create or revoke (handlers in `admin.rs`); anyone
-//! authenticated may read (`GET /share/{id}`, HTML or JSON).
+//! may create or revoke (handlers in `admin.rs`); reads are
+//! **public** (`GET /share/{id}`, HTML or JSON) — the id itself
+//! is the capability (console-login).
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -295,34 +296,15 @@ pub struct ShareReadQuery {
     pub format: Option<String>,
 }
 
-/// `GET /share/{id}` — any authenticated identity may read.
+/// `GET /share/{id}` — **public** (console-login): anyone who knows
+/// the id can read the secret-free snapshot, no login required.
 /// `?format=json` returns the snapshot JSON; default is HTML.
+/// Reads are audited with actor `public`.
 pub async fn handle_share_read(
     State(state): State<Arc<SharedState>>,
     AxumPath(id): AxumPath<String>,
-    headers: axum::http::HeaderMap,
     Query(q): Query<ShareReadQuery>,
 ) -> Response {
-    let authorization = headers
-        .get("authorization")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or_default();
-    let identity = {
-        let cfg = state.config.cfg.read().await;
-        crate::auth::authenticate(&cfg, authorization, now_unix())
-    };
-    let Some(identity) = identity else {
-        let mut r = json_error_with(
-            StatusCode::UNAUTHORIZED,
-            "invalid gateway key",
-            "invalid_request_error",
-            "invalid_api_key",
-            None,
-        );
-        apply_security_headers(&mut r);
-        return r;
-    };
-    let _ = &identity;
     let Some(snap) = state.config.share_store.get(&id) else {
         let mut r = json_error_with(
             StatusCode::NOT_FOUND,
@@ -334,7 +316,7 @@ pub async fn handle_share_read(
         apply_security_headers(&mut r);
         return r;
     };
-    state.admin.record_read(&identity.name, &id);
+    state.admin.record_read("public", &id);
     if q.format.as_deref() == Some("json") {
         let mut r = axum::Json(json!({
             "id": snap.id,

@@ -298,6 +298,13 @@ Realtime & embedding fase pertama **OpenAI-compatible saja**
   hijau, clippy/fmt/release bersih, semua route terverifikasi HTTP
   dari binary berjalan, screenshot Pool via server sungguhan bersih.
 
+- ✅ Login konsol + share publik (`console-login`): semua halaman
+  konsol di balik sesi cookie HttpOnly 24 jam (login memakai token
+  gateway yang sudah ada; sesi tidak pernah menjadi kredensial
+  API); `GET /share/{id}` publik tanpa auth (snapshot bebas-secret,
+  id = capability). Audit: 104 unit + 83 e2e + golden hijau,
+  clippy/fmt/release/smoke bersih.
+
 ## Non-goals roadmap
 
 - Tidak ada "tahap 1.5 diam-diam": fitur P1 tidak diselipkan ke change P0-remain.

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gatewhy — Masuk</title>
+<link rel="stylesheet" href="/assets/console.css">
+<style>
+  .login-box{max-width:480px;margin:12vh auto 0;border:1px solid var(--hair)}
+  .login-box .cap{display:flex;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--hair-faint);font-size:11px;letter-spacing:.24em;color:var(--ink-dim)}
+  .login-box .body{padding:22px 18px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <span class="bars" aria-hidden="true"><i style="height:6px"></i><i style="height:12px"></i><i style="height:18px"></i><i style="height:10px"></i><i style="height:15px"></i></span>
+      <span><span class="name">GATEWHY</span><br><span class="sub">AI GATEWAY · 127.0.0.1:8080</span></span>
+    </div>
+  </header>
+
+  <div class="login-box">
+    <div class="cap"><span>MASUK KONSOL</span><span>TOKEN GATEWAY</span></div>
+    <div class="body">
+      <!--LOGIN_ERROR-->
+      <p style="margin:0 0 14px;color:var(--ink-dim)">Masukkan master key atau client key Anda. Sesi berlaku 24 jam di tab ini; token tidak pernah disimpan halaman.</p>
+      <form method="post" action="/login">
+        <label style="font-size:11px;letter-spacing:.2em;color:var(--ink-dim)">TOKEN
+          <input id="login-token" name="token" type="password" autocomplete="current-password" required autofocus
+            placeholder="Bearer token"
+            style="display:block;width:100%;margin-top:8px;background:var(--void);color:var(--lumin);border:1px solid var(--hair-dim);padding:12px;font-family:var(--mono);font-size:13px">
+        </label>
+        <input type="hidden" name="next" id="login-next" value="/">
+        <div style="margin-top:16px">
+          <button class="act" type="submit" style="width:100%;text-align:center">MASUK</button>
+        </div>
+      </form>
+      <p style="margin:14px 0 0;color:var(--ink-faint);font-size:11px;letter-spacing:.06em">Halaman share (/share/…) tetap publik tanpa login.</p>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  "use strict";
+  var params = new URLSearchParams(location.search);
+  var next = params.get("next") || "/";
+  if (next.charAt(0) === "/" && next.charAt(1) !== "/") {
+    document.getElementById("login-next").value = next;
+  }
+})();
+</script>
+</body>
+</html>

@@ -94,6 +94,61 @@ impl ClientIdentity {
     }
 }
 
+/// Server-side console sessions (console-login): a random session
+/// id maps to an identity name until it expires (24h) or is
+/// destroyed at logout. The cookie only ever carries the random
+/// id — never the gateway/client token itself.
+#[derive(Debug, Default)]
+pub struct SessionStore {
+    entries: dashmap::DashMap<String, (String, std::time::Instant)>,
+}
+
+impl SessionStore {
+    pub const TTL: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Create a session for `identity_name`; returns the id.
+    pub fn create(&self, identity_name: &str) -> String {
+        use rand::RngCore;
+        let mut rng = crate::pool::seeded_rng(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos() as u64)
+                .unwrap_or(1),
+        );
+        let mut bytes = [0u8; 16];
+        rng.fill_bytes(&mut bytes);
+        let id = hex::encode(bytes);
+        self.entries.insert(
+            id.clone(),
+            (
+                identity_name.to_string(),
+                std::time::Instant::now() + Self::TTL,
+            ),
+        );
+        id
+    }
+
+    /// Identity name for a live session id; expired ids are pruned.
+    pub fn lookup(&self, id: &str) -> Option<String> {
+        let entry = self.entries.get(id)?;
+        if entry.1 <= std::time::Instant::now() {
+            drop(entry);
+            self.entries.remove(id);
+            return None;
+        }
+        Some(entry.0.clone())
+    }
+
+    /// Destroy a session (logout); true when one existed.
+    pub fn destroy(&self, id: &str) -> bool {
+        self.entries.remove(id).is_some()
+    }
+}
+
 /// SHA-256 hex of a token — the on-disk form for `key_hash` entries.
 /// Operators generate it with any SHA-256 tool over the exact token.
 pub fn hash_token(token: &str) -> String {

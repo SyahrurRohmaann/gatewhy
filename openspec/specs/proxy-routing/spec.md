@@ -174,7 +174,7 @@ The system SHALL expose `GET /v1/realtime?model=<alias>` as a WebSocket upgrade 
 - **THEN** the system returns 400 `realtime_not_supported` before any upgrade
 
 ### Requirement: Persistent admin-created shares
-The system SHALL let master/admin identities create shares (`POST /_admin/v1/shares`) capturing an immutable, secret-free snapshot of the listed aliases' resolution (upstream model, base_url, deployments without keys, strategy, context limits), persisted to disk so shares survive restarts. Only master/admin may create or revoke; reads require any authenticated gateway identity. Revoked, expired, malformed, or unknown shares SHALL answer 404.
+The system SHALL let master/admin identities create shares (`POST /_admin/v1/shares`) capturing an immutable, secret-free snapshot of the listed aliases' resolution (upstream model, base_url, deployments without keys, strategy, context limits), persisted to disk so shares survive restarts. Only master/admin may create or revoke. Reading a share at `GET /share/{id}` SHALL NOT require authentication: anyone who knows the id can read the (secret-free) snapshot; revoked, expired, malformed, or unknown shares SHALL answer 404.
 
 #### Scenario: Share survives restart
 - **WHEN** a share is created and the gateway restarts
@@ -192,8 +192,12 @@ The system SHALL let master/admin identities create shares (`POST /_admin/v1/sha
 - **WHEN** an admin deletes a share and it is read afterwards
 - **THEN** the system returns 404
 
+#### Scenario: Public read without login
+- **WHEN** an unauthenticated client requests a valid share
+- **THEN** the system serves the snapshot (HTML, or JSON with `?format=json`)
+
 ### Requirement: Web console at root
-The system SHALL serve an HTML console page at `GET /` (embedded in the binary) that renders live pool state from the existing `/metrics` exposition and liveness from `/healthz`, refreshing periodically and indicating unreachability honestly when fetches fail.
+The system SHALL serve an HTML console page at `GET /` (embedded in the binary) that renders live pool state from the existing `/metrics` exposition and liveness from `/healthz`, refreshing periodically and indicating unreachability honestly when fetches fail. Console pages SHALL require a valid console session (see Console login requirement); unauthenticated browser requests SHALL be redirected to `/login`.
 
 #### Scenario: Console loads with live data
 - **WHEN** an operator opens `/` on a running gateway that has healthy pool keys
@@ -202,6 +206,10 @@ The system SHALL serve an HTML console page at `GET /` (embedded in the binary) 
 #### Scenario: Gateway unreachable is stated
 - **WHEN** the metrics/health fetches fail
 - **THEN** the status strip reads unreachable instead of showing stale numbers as if live
+
+#### Scenario: Unauthenticated console visit redirects to login
+- **WHEN** a browser without a valid session cookie requests `/` (or another console page)
+- **THEN** the system answers 302 to `/login` carrying the original path as `next`
 
 ### Requirement: Console sub-pages
 The system SHALL serve static console pages at `/pool`, `/model`, `/log`, `/settings`, `/providers`, `/deployments`, `/profiles`, `/semantic`, `/realtime`, and `/share`, each embedded in the binary and rendering live data from the existing `/metrics`, `/healthz`, `/v1/models`, and `/_admin/v1/*` endpoints. Admin write actions from the browser SHALL use a token the operator types in the page (memory of the tab only, never persisted by the gateway).
@@ -213,6 +221,17 @@ The system SHALL serve static console pages at `/pool`, `/model`, `/log`, `/sett
 #### Scenario: Pages never invent data
 - **WHEN** an upstream endpoint a page depends on is unreachable
 - **THEN** the page states that plainly instead of showing placeholder numbers as if live
+
+### Requirement: Console login session
+The system SHALL accept `POST /login` with a gateway token (master key or a valid, unexpired client key) and establish a server-side session returned as an HttpOnly `gw_session` cookie (24h expiry, SameSite=Lax). Failed logins SHALL answer 401 with a generic message. `POST /logout` SHALL destroy the session server-side. The session cookie SHALL NOT be accepted as an API credential anywhere else.
+
+#### Scenario: Valid token logs in
+- **WHEN** a client posts the master token to `/login`
+- **THEN** it receives a session cookie and subsequent console pages load
+
+#### Scenario: Invalid token rejected generically
+- **WHEN** a client posts a wrong or expired token
+- **THEN** the system answers 401 without revealing which check failed
 
 ### Requirement: Stream TTFT timeout
 The system SHALL, when `[upstream].stream_ttft_timeout_secs` is set above 0, end a streaming relay with the structured terminal error event (and no `[DONE]`, no usage record) if no upstream byte arrives within that many seconds of the relay starting.
