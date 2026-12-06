@@ -279,8 +279,9 @@ pub struct ModelsConfig {
 }
 
 /// Known selection strategies (deployment-selection change).
-/// `LeastBusy`/`LowestLatency` are accepted and behave as `Weighted`
-/// until real metrics exist (Tahap 4) — stated limitation, see ADR-0007.
+/// Since selection-metrics (6b), `LeastBusy`/`LowestLatency` order by
+/// real per-deployment metrics (in-flight count / latency EMA)
+/// instead of behaving as `Weighted` — see ADR-0007 as updated by 6b.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SelectionStrategy {
     #[default]
@@ -303,10 +304,14 @@ impl SelectionStrategy {
         }
     }
 
-    /// True when this strategy currently behaves as weighted because
-    /// its metrics do not exist yet (used for one-time startup logging).
+    /// True when this strategy currently behaves as `Weighted`
+    /// because it has no ordering of its own. Since 6b every known
+    /// strategy orders deployments by its own rule, so this is
+    /// always false; kept as the explicit contract for the
+    /// historical fallback period (and any future strategy that
+    /// temporarily aliases Weighted must say so here).
     pub fn is_weighted_fallback(&self) -> bool {
-        matches!(self, Self::LeastBusy | Self::LowestLatency)
+        false
     }
 }
 
@@ -2358,8 +2363,10 @@ key = "sk-g"
             Some(SelectionStrategy::LowestLatency)
         );
         assert_eq!(SelectionStrategy::parse("random"), None);
-        assert!(SelectionStrategy::LeastBusy.is_weighted_fallback());
-        assert!(SelectionStrategy::LowestLatency.is_weighted_fallback());
+        // 6b: LeastBusy/LowestLatency now order by real metrics, so
+        // no known strategy is a weighted fallback anymore.
+        assert!(!SelectionStrategy::LeastBusy.is_weighted_fallback());
+        assert!(!SelectionStrategy::LowestLatency.is_weighted_fallback());
         assert!(!SelectionStrategy::Weighted.is_weighted_fallback());
 
         // Unknown strategy name in config is rejected at validation.

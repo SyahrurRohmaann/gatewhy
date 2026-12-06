@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{Query, State};
+use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use futures_util::{SinkExt, StreamExt};
@@ -59,9 +59,51 @@ fn ws_scheme(base_url: &str) -> String {
 pub async fn handle_realtime(
     State(state): State<Arc<SharedState>>,
     ws: WebSocketUpgrade,
-    headers: HeaderMap,
-    Query(query): Query<RealtimeQuery>,
+    req: axum::extract::Request,
 ) -> Response {
+    // Peer address for the IP allowlist, read from extensions the
+    // same way `proxy::route_request` does (ConnectInfo is not a
+    // supported standalone handler extractor in axum 0.8).
+    let (parts, _body) = req.into_parts();
+    let connect: Option<std::net::SocketAddr> = parts
+        .extensions
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .map(|c| c.0);
+    // Query parsing without the extractor (the handler already owns
+    // `parts`): one field (`model`), percent-decoded.
+    fn percent_decode(s: &str) -> String {
+        let bytes = s.as_bytes();
+        let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+        let mut i = 0;
+        while i < bytes.len() {
+            match bytes[i] {
+                b'+' => out.push(b' '),
+                b'%' if i + 2 < bytes.len() => {
+                    let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("");
+                    match u8::from_str_radix(hex, 16) {
+                        Ok(b) => out.push(b),
+                        Err(_) => out.push(b'%'),
+                    }
+                    i += 2;
+                }
+                b => out.push(b),
+            }
+            i += 1;
+        }
+        String::from_utf8_lossy(&out).into_owned()
+    }
+    let query = RealtimeQuery {
+        model: parts.uri.query().and_then(|qs| {
+            qs.split('&').find_map(|pair| {
+                let (k, v) = pair.split_once('=')?;
+                if k != "model" {
+                    return None;
+                }
+                Some(percent_decode(v))
+            })
+        }),
+    };
+    let headers: &HeaderMap = &parts.headers;
     // Guardrails timestamp for token expiry.
     let now = now_unix();
     let authorization = headers
@@ -84,6 +126,29 @@ pub async fn handle_realtime(
         apply_security_headers(&mut r);
         return r;
     };
+
+    // guardrails: identical IP allowlist enforcement to
+    // `proxy::route_request` — same fail-closed semantics when an
+    // allowlist is set but no peer address is available.
+    if let Some(allow) = &identity.allowed_ips {
+        let peer_allowed = match &connect {
+            Some(addr) => allow
+                .iter()
+                .any(|e| crate::util::ip_matches(&addr.ip(), e).unwrap_or(false)),
+            None => false,
+        };
+        if !peer_allowed {
+            let mut r = json_error_with(
+                StatusCode::FORBIDDEN,
+                "source address not allowed for this key",
+                "invalid_request_error",
+                "ip_not_allowed",
+                None,
+            );
+            apply_security_headers(&mut r);
+            return r;
+        }
+    }
 
     // Alias is mandatory (query `model`); then per-client allowlist.
     let Some(alias) = query.model.filter(|m| !m.is_empty()) else {

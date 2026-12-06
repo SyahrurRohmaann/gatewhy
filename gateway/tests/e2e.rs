@@ -5480,10 +5480,15 @@ async fn realtime_proxy_echo_usage_and_auth_gates() {
     let accepted = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let upstream_addr = fake_realtime_upstream(accepted.clone()).await;
 
+    let blocked_hash = gateway::auth::hash_token("blocked-token");
     let toml_in = format!(
         r#"
 [auth]
 gateway_key = "gateway-secret"
+[[auth.client_keys]]
+name = "blocked"
+key_hash = "{blocked_hash}"
+allowed_ips = ["10.0.0.0/8"]
 [[pool.keys]]
 name = "g"
 key = "sk-pool"
@@ -5501,7 +5506,8 @@ max_retries = 0
 ]
 "#
     );
-    let cfg: Config = toml::from_str(&toml_in).unwrap();
+    let mut cfg: Config = toml::from_str(&toml_in).unwrap();
+    cfg.resolve_env_refs().unwrap();
     let shared = Arc::new(SharedState::new(AppConfig::new(cfg).unwrap()));
     let usage_store = shared.config.usage_store.clone();
     let app = gateway::build_router(shared);
@@ -5564,6 +5570,21 @@ max_retries = 0
         assert_eq!(resp.status(), 400);
         let v: Value = resp.json().await.unwrap();
         assert_eq!(v["error"]["code"], "realtime_not_supported");
+    }
+
+    // IP allowlist (guardrails parity with HTTP): the blocked
+    // client's peer (127.0.0.1) is outside 10.0.0.0/8 -> 403
+    // ip_not_allowed before any upgrade or upstream contact.
+    {
+        let client = reqwest::Client::new();
+        let resp = upgrade_get(&client, format!("http://{gw_addr}/v1/realtime?model=live"))
+            .bearer_auth("blocked-token")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 403);
+        let v: Value = resp.json().await.unwrap();
+        assert_eq!(v["error"]["code"], "ip_not_allowed");
     }
 
     assert_eq!(
