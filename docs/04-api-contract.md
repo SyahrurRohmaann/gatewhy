@@ -16,6 +16,7 @@ Kontrak ini mendeskripsikan perilaku **aktual** gateway. Spesifikasi formal:
 | `POST /v1/messages` (+ GET) | Bearer gateway key | Native Anthropic: `model` wajib ter-resolve ke deployment `provider = "anthropic"`; body diteruskan verbatim dengan auth Anthropic, termasuk `stream:true` (relay SSE verbatim, 5b) |
 | `GET /v1/realtime?model=<alias>` (WebSocket upgrade) | Bearer gateway key | Proxy WebSocket transparan ke `{base_url}/v1/realtime?model=<upstream>` (7d); hanya deployment OpenAI-compatible, satu API key per sesi (sticky). Frame diteruskan apa adanya; usage dicatat dari event `response.done` |
 | `GET /v1/models` | Bearer gateway key | `{"object":"list","data":[{"id":<alias>,"object":"model","created":0,"owned_by":"gateway"}]}` untuk setiap alias terkonfigurasi. **Bukan** daftar upstream — tidak pernah memanggil upstream |
+| `GET /` | Tanpa auth (halaman statis) | Konsol web Papan Pool (web-console): HTML ter-embed di binary, data hidup dari `/metrics` + `/healthz` yang sama. Model kepercayaan sama seperti `/metrics` (lokal saja) |
 | `GET /healthz` | Tanpa auth | `200` body `ok` selama proses hidup. Tidak mengecek pool/DB/Redis (tidak ada dependensinya) |
 | `GET /metrics` | Tanpa auth (lokal saja) | Teks Prometheus dari usage store + gauge pool/circuit (change `metrics-ready`). Jangan ekspos langsung ke internet |
 | `GET /ready` | Tanpa auth (lokal saja) | `200 ready` bila ≥1 deployment punya key available; selain itu `503` ber-envelope `not_ready`. Beda semantik dari `/healthz` (liveness) |

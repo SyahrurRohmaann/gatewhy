@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gatewhy — Papan Pool</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --void:#000; --lumin:#fff;
+    --hair:rgba(255,255,255,.9); --hair-dim:rgba(255,255,255,.45); --hair-faint:rgba(255,255,255,.18);
+    --ink-dim:rgba(255,255,255,.72); --ink-faint:rgba(255,255,255,.5);
+    --mono:"IBM Plex Mono","Cascadia Mono",Consolas,"Courier New",monospace;
+    --step:8px;
+  }
+  *{box-sizing:border-box}
+  html{background:var(--void)}
+  body{
+    margin:0; background:var(--void); color:var(--lumin);
+    font-family:var(--mono); font-size:13px; line-height:1.5;
+    font-feature-settings:"tnum" 1; -webkit-font-smoothing:antialiased;
+  }
+  ::selection{background:var(--lumin); color:var(--void)}
+  :focus-visible{outline:2px solid var(--lumin); outline-offset:2px}
+  a{color:inherit}
+  .wrap{max-width:1440px; margin:0 auto; padding:0 clamp(16px,3vw,48px) 40px}
+
+  /* ---------- top bar ---------- */
+  .topbar{
+    display:flex; align-items:stretch; justify-content:space-between;
+    border-bottom:1px solid var(--hair); margin:0 calc(-1 * clamp(16px,3vw,48px)); padding:0 clamp(16px,3vw,48px);
+  }
+  .brand{display:flex; align-items:center; gap:14px; padding:14px 0}
+  .brand .bars{display:flex; gap:2px; align-items:flex-end; height:18px}
+  .brand .bars i{display:block; width:3px; background:var(--lumin)}
+  .brand .name{font-size:17px; letter-spacing:.34em; font-weight:600}
+  .brand .sub{font-size:11px; letter-spacing:.22em; color:var(--ink-faint)}
+  nav.main{display:flex; align-items:stretch}
+  nav.main a{
+    display:flex; align-items:center; padding:0 18px; text-decoration:none;
+    font-size:11px; letter-spacing:.24em; border-left:1px solid var(--hair-faint);
+  }
+  nav.main a:hover{background:rgba(255,255,255,.08)}
+  nav.main a[aria-current="page"]{background:var(--lumin); color:var(--void)}
+
+  /* ---------- status strip ---------- */
+  .strip{
+    display:flex; flex-wrap:wrap; gap:8px 32px; align-items:baseline;
+    padding:12px 0; border-bottom:1px solid var(--hair-faint);
+    font-size:12px; letter-spacing:.14em; color:var(--ink-dim);
+  }
+  .strip b{color:var(--lumin); font-weight:600}
+  .strip .ok-dot{display:inline-block; width:8px; height:8px; background:var(--lumin); margin-right:8px}
+  .strip .right{margin-left:auto; color:var(--ink-faint)}
+
+  /* ---------- heading + field ---------- */
+  .head{display:grid; grid-template-columns:minmax(320px,5fr) 7fr; gap:clamp(20px,4vw,64px); padding:40px 0 8px; align-items:end}
+  h1{
+    margin:0; font-size:clamp(44px,6.2vw,84px); line-height:.98; font-weight:600;
+    letter-spacing:-.01em; text-wrap:balance;
+  }
+  .head .lede{margin:18px 0 0; max-width:46ch; color:var(--ink-dim); font-size:13px}
+  .fieldbox{border:1px solid var(--hair)}
+  .fieldbox .cap{
+    display:flex; justify-content:space-between; gap:16px; padding:8px 12px;
+    border-bottom:1px solid var(--hair-faint); font-size:11px; letter-spacing:.22em; color:var(--ink-dim);
+  }
+  canvas#field{display:block; width:100%; height:190px}
+  .fieldbox .foot{
+    display:flex; justify-content:space-between; gap:16px; padding:8px 12px;
+    border-top:1px solid var(--hair-faint); font-size:11px; letter-spacing:.18em; color:var(--ink-faint);
+  }
+
+  /* ---------- section heading ---------- */
+  .sec-head{display:flex; align-items:baseline; justify-content:space-between; gap:20px; margin:44px 0 0; padding-bottom:10px; border-bottom:1px solid var(--hair)}
+  .sec-head h2{margin:0; font-size:15px; font-weight:600; letter-spacing:.3em}
+  .sec-head p{margin:0; font-size:11px; letter-spacing:.18em; color:var(--ink-faint)}
+
+  /* ---------- pool table ---------- */
+  .pool{margin-top:0}
+  .row{
+    display:grid; grid-template-columns:3.2fr .8fr 2.6fr 2.2fr 2.6fr auto;
+    gap:20px; align-items:center; padding:18px 14px;
+    border-bottom:1px solid var(--hair-faint); position:relative;
+  }
+  .row.head-row{padding:10px 14px; font-size:11px; letter-spacing:.24em; color:var(--ink-faint); border-bottom:1px solid var(--hair)}
+  .row .kname{font-size:16px; font-weight:600; letter-spacing:.06em}
+  .row .kmask{display:block; font-size:11px; font-weight:400; color:var(--ink-faint); letter-spacing:.14em; margin-top:2px}
+  .row .num{font-size:16px}
+  .row .small{font-size:11px; letter-spacing:.16em; color:var(--ink-faint); display:block; margin-top:2px}
+  .status{font-size:13px; letter-spacing:.14em; font-weight:600}
+  .status .why{display:block; font-size:12px; font-weight:400; letter-spacing:.02em; color:var(--ink-dim); margin-top:3px}
+  .winbar{height:10px; border:1px solid var(--hair-dim); position:relative; overflow:hidden}
+  .winbar i{position:absolute; inset:0 auto 0 0; background:var(--lumin); display:block}
+  .winbar.dashed{border-style:dashed}
+  .modelcell{font-size:12px; overflow-wrap:anywhere}
+  .modelcell .alias{display:block; color:var(--ink-faint); font-size:11px; letter-spacing:.16em; margin-bottom:2px}
+  .row .act{font-size:11px; letter-spacing:.2em; padding:10px 14px; background:transparent; color:var(--lumin); border:1px solid var(--hair); font-family:var(--mono); cursor:pointer; white-space:nowrap}
+  .row .act:hover{background:var(--lumin); color:var(--void)}
+  .row .act[disabled]{opacity:.45; cursor:not-allowed}
+  .row .act[disabled]:hover{background:transparent; color:var(--lumin)}
+  .row.inverted{background:var(--lumin); color:var(--void)}
+  .row.inverted .kmask,.row.inverted .small,.row.inverted .status .why,.row.inverted .modelcell .alias{color:rgba(0,0,0,.62)}
+  .row.inverted .winbar{border-color:rgba(0,0,0,.7)}
+  .row.inverted .winbar i{background:var(--void)}
+  .row.inverted .act{border-color:var(--void); color:var(--void)}
+  .row.inverted .act:hover{background:var(--void); color:var(--lumin)}
+  .onset{display:inline-block; border:1px solid currentColor; padding:1px 6px; font-size:11px; letter-spacing:.16em; margin-left:10px; vertical-align:2px}
+
+  /* ---------- lower panels ---------- */
+  .panels{display:grid; grid-template-columns:7fr 5fr; gap:clamp(20px,4vw,48px); margin-top:8px}
+  .panel{border:1px solid var(--hair); margin-top:24px}
+  .panel > .cap{display:flex; justify-content:space-between; padding:10px 14px; border-bottom:1px solid var(--hair-faint); font-size:11px; letter-spacing:.24em; color:var(--ink-dim)}
+  .panel .body{padding:16px 14px}
+  .kv{display:grid; grid-template-columns:1fr auto; gap:6px 20px; font-size:12px}
+  .kv dt{letter-spacing:.14em; color:var(--ink-dim)}
+  .kv dd{margin:0; text-align:right; font-weight:600}
+  .kv .note{grid-column:1/-1; color:var(--ink-faint); font-size:11px; letter-spacing:.04em; padding-top:6px}
+  .alias-row{display:grid; grid-template-columns:1fr auto auto; gap:6px 18px; padding:10px 0; border-bottom:1px solid var(--hair-faint); font-size:12px; align-items:baseline}
+  .alias-row:last-child{border-bottom:0}
+  .alias-row .up{color:var(--ink-faint); font-size:11px}
+  .alias-row .cnt{font-weight:600}
+  .inject-tag{font-size:11px; letter-spacing:.18em; border:1px solid var(--hair-dim); padding:1px 5px; color:var(--ink-dim)}
+  .logline{display:grid; grid-template-columns:64px 1fr; gap:12px; font-size:12px; padding:7px 0; border-bottom:1px solid var(--hair-faint)}
+  .logline:last-child{border-bottom:0}
+  .logline time{color:var(--ink-faint)}
+  .logline .tag{font-weight:600; letter-spacing:.12em}
+
+  footer{
+    margin-top:48px; border-top:1px solid var(--hair); padding-top:14px;
+    display:flex; flex-wrap:wrap; gap:8px 28px; font-size:11px; letter-spacing:.16em; color:var(--ink-faint);
+  }
+  footer .push{margin-left:auto}
+
+  @media (max-width:1080px){
+    .head{grid-template-columns:1fr}
+    .panels{grid-template-columns:1fr}
+    .row{grid-template-columns:2fr .6fr 2fr 1.6fr}
+    .row .modelcell,.row .act{grid-column:1/-1}
+    .row.head-row{display:none}
+  }
+  @media (max-width:720px){
+    .topbar{flex-wrap:wrap}
+    nav.main{width:100%; border-top:1px solid var(--hair-faint)}
+    nav.main a{flex:1; justify-content:center; padding:10px 4px; letter-spacing:.1em; font-size:11px}
+    nav.main a:first-child{border-left:0}
+    .sec-head{flex-direction:column; gap:4px}
+    .row{grid-template-columns:1fr 1fr; gap:10px 16px}
+  }
+  @media (prefers-reduced-motion: reduce){
+    *{scroll-behavior:auto !important}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="bars" aria-hidden="true"><i style="height:6px"></i><i style="height:12px"></i><i style="height:18px"></i><i style="height:10px"></i><i style="height:15px"></i></span>
+      <span>
+        <span class="name">GATEWHY</span><br>
+        <span class="sub">AI GATEWAY · 127.0.0.1:8080</span>
+      </span>
+    </div>
+    <nav class="main" aria-label="Utama">
+      <a href="#" aria-current="page">RINGKASAN</a>
+      <a href="#pool">POOL</a>
+      <a href="#model">MODEL</a>
+      <a href="#log">LOG</a>
+      <a href="#atur">PENGATURAN</a>
+    </nav>
+  </header>
+
+  <div class="strip" aria-label="Status gateway">
+    <span id="strip-status"><span class="ok-dot" aria-hidden="true"></span><b>MEMUAT…</b></span>
+    <span id="strip-pool">POOL <b>—</b></span>
+    <span id="strip-upstream">UPSTREAM <b>—</b></span>
+    <span class="right">UTC <b id="clock">--:--:--</b></span>
+  </div>
+
+  <div class="head">
+    <div>
+      <h1>PAPAN<br>POOL</h1>
+      <p class="lede">Empat key di satu baris pandang. Status tertulis apa adanya: cooldown dengan sisa waktunya, retire dengan alasannya. Baca barisnya, bukan warnanya.</p>
+    </div>
+    <div class="fieldbox">
+      <div class="cap"><span>FIELD / TRAFIK 24 JAM</span><span>REQ·DTK ▸ DEMO</span></div>
+      <canvas id="field" width="880" height="190" aria-label="Grafik field trafik 24 jam (data demo)"></canvas>
+      <div class="foot"><span>BAR = REQUEST PER MENIT</span><span>SINE = BASELINE HARIAN</span></div>
+    </div>
+  </div>
+
+  <div class="sec-head" id="pool">
+    <h2>POOL KEY</h2>
+    <p>SELEKSI WEIGHTED-RANDOM · 429 → COOLDOWN 60→300 DTK · 401/402/403 → RETIRE 30 MNT</p>
+  </div>
+
+  <section class="pool" aria-label="Daftar pool key" id="pool-live">
+    <div class="row head-row" aria-hidden="true">
+      <span>NAMA KEY</span><span>STATUS</span><span>DEPLOYMENT</span><span>REQUEST SEJAK START</span><span></span>
+    </div>
+    <div class="row"><div><span class="status">MEMUAT POOL DARI /metrics…</span></div></div>
+  </section>
+
+  <div class="panels">
+    <section class="panel" id="log" aria-label="Log kejadian">
+      <div class="cap"><span>LOG KEJADIAN</span><span>TERAKHIR</span></div>
+      <div class="body">
+        <div class="logline"><time>09:41:07</time><span><span class="tag">429</span> · backup-eu masuk cooldown 60 dtk (naik tangga) — request dialihkan ke dahl-primary</span></div>
+        <div class="logline"><time>09:38:52</time><span><span class="tag">401</span> · legacy-key retire 30 mnt, error asli diteruskan ke klien</span></div>
+        <div class="logline"><time>09:31:10</time><span><span class="tag">RELOAD</span> · config.toml valid: pool dibangun ulang, state cooldown direset</span></div>
+        <div class="logline"><time>09:12:44</time><span><span class="tag">PROBE</span> · dahl-primary kembali aktif setelah jendela cooldown lewat</span></div>
+      </div>
+    </section>
+
+    <div>
+      <section class="panel" id="model" aria-label="Model dan alias">
+        <div class="cap"><span>MODEL &amp; ALIAS</span><span>REQ SEJAK START</span></div>
+        <div class="body" id="model-live">
+          <div class="alias-row"><span>MEMUAT DARI /metrics…</span></div>
+        </div>
+      </section>
+
+      <section class="panel" id="atur" aria-label="Ringkasan gateway">
+        <div class="cap"><span>GATEWAY</span><span>CONFIG.TOML</span></div>
+        <div class="body">
+          <dl class="kv">
+            <dt>Versi</dt><dd>0.1.0</dd>
+            <dt>Batas body</dt><dd>16 MiB</dd>
+            <dt>Timeout</dt><dd>15 dtk sambung · 180 dtk total</dd>
+            <dt>Retry</dt><dd>maks. 3 attempt</dd>
+            <dt>Hot reload</dt><dd>aktif · notify</dd>
+            <dd class="note">Kontrol tulis (tambah/hapus key) menunggu Admin API, roadmap tahap 4. Halaman ini membaca, bukan mengarang.</dd>
+          </dl>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div class="sec-head" id="profil">
+    <h2>PROFIL &amp; ALIAS</h2>
+    <p>SATU PROVIDER BANYAK KUNCI · SATU MODEL BANYAK ALIAS · TAHAP 7A</p>
+  </div>
+  <section aria-label="Profil provider dan alias">
+    <div class="alias-row"><span>main<br><span class="up">https://api.example.com · pool bersama per profil</span></span><span class="inject-tag">3 KEY</span><span class="cnt">SEHAT</span></div>
+    <div class="alias-row"><span>azure-eu<br><span class="up">https://res.openai.azure.com</span></span><span class="inject-tag">2 KEY</span><span class="cnt">SIAGA</span></div>
+    <div class="logline" style="grid-template-columns:1fr"><span>Rantai override: <b>GLOBAL → PROVIDER → MODEL → ALIAS → DEPLOYMENT</b>. Field langsung pada deployment selalu menang; config lama tanpa profil berperilaku identik. Pemilihan key: sehat dulu, lalu in-flight terendah, seri dipecah bobot.</span></div>
+    <div class="alias-row"><span>fast<br><span class="up">profil gpt-x → gpt-x-big</span></span><span class="inject-tag">CONTEXT 128K (ALIAS)</span><span class="cnt">200K MODEL</span></div>
+    <div class="alias-row"><span>guarded<br><span class="up">profil gpt-x → gpt-x-big</span></span><span class="inject-tag">ALLOWLIST · NO-TOOLS</span><span class="cnt">COMPACT</span></div>
+  </section>
+
+  <div class="panels">
+    <section class="panel" aria-label="Semantic cache">
+      <div class="cap"><span>SEMANTIC CACHE · PER-CLIENT</span><span>TAHAP 7C</span></div>
+      <div class="body">
+        <div class="logline"><time>10:02:11</time><span><span class="tag">HIT</span> · fast · master: parafrasa pertanyaan tersimpan</span></div>
+        <div class="logline"><time>10:02:40</time><span><span class="tag">MISS</span> · fast · master: di bawah ambang 0.95</span></div>
+        <div class="logline"><time>10:03:02</time><span><span class="tag">LEWATI</span> · fast: streaming tidak di-embed</span></div>
+        <div class="logline"><time>10:03:19</time><span><span class="tag">HIT</span> · support-indo · member1: partisi sendiri</span></div>
+      </div>
+    </section>
+    <section class="panel" aria-label="Realtime">
+      <div class="cap"><span>REALTIME · SESI LANGSUNG</span><span>TAHAP 7D</span></div>
+      <div class="body">
+        <dl class="kv">
+          <dt>live → gpt-realtime</dt><dd>TERHUBUNG · 04:12</dd>
+          <dt>voice → gpt-realtime-mini</dt><dd>TERHUBUNG · 01:47</dd>
+          <dt>live → gpt-realtime</dt><dd>HANDSHAKE GAGAL</dd>
+          <dd class="note">Satu kunci per sesi (sticky); frame diteruskan apa adanya dua arah; usage dicatat dari event response.done. Dialek non-OpenAI ditolak realtime_not_supported.</dd>
+        </dl>
+      </div>
+    </section>
+  </div>
+
+  <section class="panel" aria-label="Share">
+    <div class="cap"><span>SHARE PERSISTEN · ADMIN SAJA</span><span>TAHAP 7E</span></div>
+    <div class="body">
+      <div class="alias-row"><span>Team combo<br><span class="up">b9c0a906…2f2c · fast · other (dibaca di /share/{id})</span></span><span class="inject-tag">MASTER</span><span class="cnt">ABADI</span></div>
+      <div class="alias-row"><span>Audit Q4: profil model<br><span class="up">51ab77d0…09e1 · deepseek-uncen</span></span><span class="inject-tag">ADMIN-RIAN</span><span class="cnt">2026-09-30</span></div>
+      <div class="alias-row"><span>Cadangan lama<br><span class="up">77d0c31e…44aa · legacy-on (kedaluwarsa: 404)</span></span><span>—</span><span class="cnt">LEWAT</span></div>
+      <p style="color:var(--ink-faint);font-size:11px;letter-spacing:.04em;margin:12px 0 0">Snapshot bebas-secret (tanpa API key/token/prompt operator), immutable, dan tetap berlaku setelah restart. Pembuatan dan pencabutan hanya Admin.</p>
+    </div>
+  </section>
+
+  <footer>
+    <span>GATEWHY · AI GATEWAY</span>
+    <span>POOL &amp; MODEL: DATA ASLI DARI /metrics · FIELD: REPRESENTASI TRAFIK (DEMO) · AREA BAWAH: CONTOH STATIS</span>
+    <span class="push">DESIGN · IKEDA DATAMATICS</span>
+  </footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---- live data from /metrics + /healthz (web-console) ---- */
+  function esc(s){ return String(s).replace(/[&<>"']/g, function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+  function parseLabels(s){
+    var out = {}, m, re = /([a-zA-Z_][a-zA-Z0-9_]*)="((?:[^"\\]|\\.)*)"/g;
+    while ((m = re.exec(s))) out[m[1]] = m[2].replace(/\\(.)/g, "$1");
+    return out;
+  }
+  function fmt(n){ return n.toLocaleString("id-ID"); }
+
+  async function refreshLive(){
+    var statusEl = document.getElementById("strip-status");
+    var poolEl = document.getElementById("strip-pool");
+    var upEl = document.getElementById("strip-upstream");
+    try {
+      var health = await fetch("/healthz", {cache:"no-store"});
+      var ok = health.ok;
+      var metricsText = await (await fetch("/metrics", {cache:"no-store"})).text();
+
+      var keys = [], byAlias = {}, healthy = 0, total = 0;
+      metricsText.split("\n").forEach(function(line){
+        if (!line || line[0] === "#") return;
+        var sp = line.lastIndexOf(" ");
+        if (sp < 0) return;
+        var head = line.slice(0, sp), val = parseFloat(line.slice(sp + 1));
+        if (!isFinite(val)) return;
+        var brace = head.indexOf("{");
+        var name = brace < 0 ? head : head.slice(0, brace);
+        var labels = brace < 0 ? {} : parseLabels(head.slice(brace));
+        if (name === "gatewhy_pool_keys") {
+          total++;
+          if (labels.state === "available") healthy++;
+          keys.push({key: labels.key || "?", deployment: labels.deployment || "", state: labels.state || "?"});
+        } else if (name === "gatewhy_requests_total") {
+          var a = labels.alias || "?";
+          byAlias[a] = (byAlias[a] || 0) + val;
+          if (!byAlias[a + "::__up"]) byAlias[a + "::__up"] = labels.upstream_model || "";
+        }
+      });
+
+      statusEl.innerHTML = ok
+        ? '<span class="ok-dot" aria-hidden="true"></span><b>GATEWAY OK</b> · /healthz 200'
+        : '<b>GATEWAY TAK TERJANGKAU</b> · /healthz ' + health.status;
+      poolEl.innerHTML = "POOL <b>" + healthy + "/" + total + " KEY SEHAT</b>";
+      var firstUp = keys.length ? keys[0].deployment : "";
+      upEl.innerHTML = "UPSTREAM <b>" + esc(firstUp || "—") + "</b>";
+
+      /* pool table */
+      var poolSec = document.getElementById("pool-live");
+      var head = poolSec.querySelector(".head-row");
+      poolSec.innerHTML = "";
+      if (head) poolSec.appendChild(head);
+      if (!keys.length) {
+        poolSec.insertAdjacentHTML("beforeend",
+          '<div class="row"><div><span class="status">POOL KOSONG<span class="why">belum ada key terdaftar pada konfigurasi aktif</span></span></div></div>');
+      }
+      keys.sort(function(a, b){ return a.key.localeCompare(b.key); }).forEach(function(k){
+        var retired = k.state === "retired";
+        var label = retired ? "RETIRE" : (k.state === "cooldown" ? "COOLDOWN" : "AKTIF");
+        var why = retired ? "401/402/403 dari upstream; kembali otomatis setelah jendela retire"
+          : (k.state === "cooldown" ? "429 dari upstream; keluar dari seleksi selama cooldown" : "siaga dalam seleksi pool");
+        var barW = retired ? "61%" : (k.state === "cooldown" ? "40%" : "100%");
+        var barCls = k.state === "cooldown" ? "winbar dashed" : "winbar";
+        poolSec.insertAdjacentHTML("beforeend",
+          '<div class="row' + (retired ? " inverted" : "") + '">' +
+          '<div><span class="kname">' + esc(k.key) + '</span></div>' +
+          '<div><span class="status">' + label + '<span class="why">' + esc(why) + '</span></span></div>' +
+          '<div class="modelcell"><span class="alias">DEPLOYMENT</span>' + esc(k.deployment || "—") + '</div>' +
+          '<div><div class="' + barCls + '" role="img" aria-label="status ' + esc(k.state) + '"><i style="width:' + barW + '"></i></div>' +
+          '<span class="small">' + esc(k.state.toUpperCase()) + '</span></div>' +
+          '<div><span class="num">—</span><span class="small">PER-KEY TIDAK TERSEDIA DI METRICS</span></div>' +
+          '</div>');
+      });
+
+      /* model panel */
+      var modelBody = document.getElementById("model-live");
+      var aliases = Object.keys(byAlias).filter(function(a){ return !a.endsWith("::__up"); })
+        .sort(function(a, b){ return byAlias[b] - byAlias[a]; });
+      if (!aliases.length) {
+        modelBody.innerHTML = '<div class="alias-row"><span>Belum ada request tercatat sejak start.</span></div>';
+      } else {
+        modelBody.innerHTML = aliases.map(function(a){
+          return '<div class="alias-row"><span>' + esc(a) + '<br><span class="up">' +
+            esc(byAlias[a + "::__up"] || "") + '</span></span><span>—</span><span class="cnt">' +
+            fmt(byAlias[a]) + '</span></div>';
+        }).join("");
+      }
+    } catch (e) {
+      statusEl.innerHTML = "<b>GATEWAY TAK TERJANGKAU</b> · " + esc(String(e && e.message || e));
+    }
+  }
+  refreshLive();
+  setInterval(refreshLive, 5000);
+})();
+</script>
+<script>
+(function(){
+  "use strict";
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* clock */
+  var clock = document.getElementById("clock");
+  function tickClock(){
+    var d = new Date();
+    clock.textContent = [d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()]
+      .map(function(n){ return String(n).padStart(2,"0"); }).join(":");
+  }
+  tickClock(); if (!reduced) setInterval(tickClock, 1000);
+
+  /* deterministic field: seeded bars + sine lattice */
+  function rng(seed){ var s = seed>>>0; return function(){ s = (s*1664525 + 1013904223)>>>0; return s/4294967296; }; }
+  var rand = rng(20261205);
+  var BARS = 220, heights = [];
+  for (var i=0;i<BARS;i++){
+    var base = 0.30 + 0.42*Math.pow(0.5+0.5*Math.sin(i/26), 2);
+    var noise = (rand()-0.5)*0.34;
+    var spike = (i>150 && i<158) ? 0.38 : 0;
+    heights.push(Math.max(0.04, Math.min(0.96, base+noise+spike)));
+  }
+  var cv = document.getElementById("field"), ctx = cv.getContext("2d");
+  var W = cv.width, H = cv.height;
+
+  function frame(t){
+    ctx.fillStyle = "#000"; ctx.fillRect(0,0,W,H);
+    var step = W/BARS;
+    ctx.fillStyle = "#fff";
+    for (var i=0;i<BARS;i++){
+      var h = heights[i]*H*0.82;
+      var w = step>3 ? 2 : 1;
+      ctx.fillRect(i*step, H-h-14, w, h);
+    }
+    /* sine lattice: negative hairline + onset square marker at the spike */
+    ctx.strokeStyle = "rgba(0,0,0,1)"; ctx.lineWidth = 1.4; ctx.beginPath();
+    for (var x=0;x<=W;x+=4){
+      var y = H*0.52 + Math.sin(x/140 + t)*H*0.20 + Math.sin(x/47 + t*0.6)*H*0.05;
+      if (x===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+    ctx.fillStyle = "#000";
+    var ox = W*0.665, oy = H*0.52 + Math.sin(ox/140 + t)*H*0.20 + Math.sin(ox/47 + t*0.6)*H*0.05;
+    ctx.fillRect(ox-4, oy-4, 8, 8);
+    /* halo so the label stays readable over the white bar field */
+    ctx.font = "600 12px monospace";
+    var label = "ONSET 09:41 · 429", lx = Math.min(ox+12, W-150), ly = Math.max(16, oy-10);
+    ctx.fillStyle = "#000"; ctx.fillRect(lx-3, ly-11, ctx.measureText(label).width+8, 16);
+    ctx.fillStyle = "#fff"; ctx.fillText(label, lx, ly+1);
+  }
+  if (reduced) { frame(0); }
+  else {
+    var raf, start = performance.now();
+    (function loop(now){
+      raf = requestAnimationFrame(loop);
+      frame((now-start)/6000);
+    })(performance.now());
+    document.addEventListener("visibilitychange", function(){
+      if (document.hidden) cancelAnimationFrame(raf);
+      else { start = performance.now(); raf = requestAnimationFrame(function loop2(now){ raf = requestAnimationFrame(loop2); frame((now-start)/6000); }); }
+    });
+  }
+})();
+</script>
+</body>
+</html>

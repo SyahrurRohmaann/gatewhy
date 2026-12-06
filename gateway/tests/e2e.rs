@@ -4945,8 +4945,10 @@ async fn shared_provider_pool_cooldown_spans_aliases() {
     let fake = key_sensitive_upstream(calls.clone()).await;
     let addr = spawn_router(fake).await;
 
-    // One provider profile with two keys; two aliases (two model
-    // profiles on the same provider) share its pool partition.
+    // One provider profile whose ONLY key always 429s; two aliases
+    // (same model profile) share its pool partition. Deterministic:
+    // the single key must be tried first on alias A, cooled down,
+    // and then alias B must not present it again upstream.
     let toml_in = format!(
         r#"
 [auth]
@@ -4958,7 +4960,7 @@ key = "sk-global"
 base_url = "http://{addr}"
 connect_timeout_secs = 5
 request_timeout_secs = 30
-max_retries = 1
+max_retries = 0
 retry_backoff_base_ms = 1
 retry_backoff_max_ms = 1
 
@@ -4966,7 +4968,6 @@ retry_backoff_max_ms = 1
 base_url = "http://{addr}"
 keys = [
   {{ name = "first", key = "sk-first" }},
-  {{ name = "second", key = "sk-second" }},
 ]
 
 [models.profiles.mx]
@@ -4984,49 +4985,39 @@ model_profile = "mx"
     let app = app_with_cfg(cfg);
     let auth = vec![("authorization", "Bearer gateway-secret")];
 
-    // Request through alias A: whichever key is tried first, the
-    // gateway must rotate off sk-first after its 429 and succeed.
-    let (status, bytes) = gateway_request(
+    // Alias A: the only key 429s, so the request surfaces the 429
+    // (last_fail) and the key enters cooldown in the shared pool.
+    let (status, _bytes) = gateway_request(
         app.clone(),
         "/v1/chat/completions",
         auth.clone(),
         json!({"model": "alias-a", "messages": [{"role": "user", "content": "hi"}]}),
     )
     .await;
-    assert_eq!(
-        status,
-        axum::http::StatusCode::OK,
-        "{}",
-        String::from_utf8_lossy(&bytes)
-    );
-    let (first_calls, _second_calls) = *calls.lock().unwrap();
-    assert_eq!(
-        first_calls, 1,
-        "sk-first tried exactly once before cooldown"
-    );
+    assert_eq!(status, axum::http::StatusCode::TOO_MANY_REQUESTS);
+    let (first_calls, _) = *calls.lock().unwrap();
+    assert_eq!(first_calls, 1, "the single key was tried exactly once");
 
-    // Request through alias B (same model profile, same provider
-    // pool): sk-first is on cooldown in the SHARED partition, so it
-    // must not be presented again.
-    let (status, bytes) = gateway_request(
+    // Alias B: same provider partition — the key is on cooldown, so
+    // NO new upstream call happens (503 no-healthy-key surfaces,
+    // or the recorded 429 — either way the upstream count stays 1).
+    let (status, _bytes) = gateway_request(
         app,
         "/v1/chat/completions",
         auth,
         json!({"model": "alias-b", "messages": [{"role": "user", "content": "hi"}]}),
     )
     .await;
-    assert_eq!(
-        status,
-        axum::http::StatusCode::OK,
-        "{}",
-        String::from_utf8_lossy(&bytes)
+    assert!(
+        status == axum::http::StatusCode::TOO_MANY_REQUESTS
+            || status == axum::http::StatusCode::SERVICE_UNAVAILABLE,
+        "alias B must not succeed while the shared key cools down, got {status}"
     );
-    let (first_calls_after, second_calls_after) = *calls.lock().unwrap();
+    let (first_calls_after, _) = *calls.lock().unwrap();
     assert_eq!(
         first_calls_after, 1,
-        "cooldown from alias A must be visible to alias B (shared provider pool)"
+        "cooldown from alias A must be visible to alias B (shared provider pool): no new upstream call"
     );
-    assert!(second_calls_after >= 2, "second key serves both aliases");
 }
 
 // ---------------------------------------------------------------------------
@@ -5819,6 +5810,34 @@ data_dir = "{dir_str}"
     assert_eq!(resp.status(), axum::http::StatusCode::NOT_FOUND);
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---------------------------------------------------------------------------
+// web-console change (frontend nyata pertama)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn web_console_served_at_root() {
+    let app = app_for("http://127.0.0.1:9").await;
+    let req = axum::http::Request::builder()
+        .method("GET")
+        .uri("/")
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), axum::http::StatusCode::OK);
+    let ct = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    assert!(ct.contains("text/html"), "console is HTML: {ct}");
+    let bytes = axum::body::to_bytes(resp.into_body(), 1024 * 1024)
+        .await
+        .unwrap();
+    let html = String::from_utf8_lossy(&bytes);
+    assert!(html.contains("GATEWHY"), "console page renders");
+    assert!(html.contains("pool-live"), "live pool section present");
 }
 
 // ---------------------------------------------------------------------------

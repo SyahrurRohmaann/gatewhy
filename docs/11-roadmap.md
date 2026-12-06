@@ -276,6 +276,21 @@ Realtime & embedding fase pertama **OpenAI-compatible saja**
   per-instance (cluster menyusul); import bundle & multi-instance
   belum ada.
 
+## Frontend nyata (pasca-Tahap 7)
+
+- ✅ Git checkpoint: repository diinisialisasi, commit `13f83b0`
+  ("Gatewhy: AI gateway Tahap 0-7 tuntas") + tag `v0.1.0`;
+  `.gitignore` melindungi `config.toml`, `shares/`, `target/`, dan
+  state tooling agen sebelum commit pertama.
+- ✅ Konsol web Papan Pool (`web-console`): halaman statis
+  ter-embed di binary (`gateway/web/index.html`, tema Ikeda yang
+  sama), data hidup dari `/metrics` + `/healthz`, refresh 5 dtk,
+  keadaan tak-terjangkau dinyatakan jujur. Audit: 104 unit + 81 e2e
+  + golden hijau, clippy/fmt/release/smoke bersih.
+- Berikutnya: halaman frontend lain dengan pola yang sama
+  (Pool, Model, Log, Pengaturan, Providers…) — satu file per
+  halaman di `gateway/web/`, route mengikuti namanya.
+
 ## Non-goals roadmap
 
 - Tidak ada "tahap 1.5 diam-diam": fitur P1 tidak diselipkan ke change P0-remain.

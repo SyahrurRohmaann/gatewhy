@@ -192,6 +192,17 @@ The system SHALL let master/admin identities create shares (`POST /_admin/v1/sha
 - **WHEN** an admin deletes a share and it is read afterwards
 - **THEN** the system returns 404
 
+### Requirement: Web console at root
+The system SHALL serve an HTML console page at `GET /` (embedded in the binary) that renders live pool state from the existing `/metrics` exposition and liveness from `/healthz`, refreshing periodically and indicating unreachability honestly when fetches fail.
+
+#### Scenario: Console loads with live data
+- **WHEN** an operator opens `/` on a running gateway that has healthy pool keys
+- **THEN** the page shows the gateway-ok strip, one row per pool key with its state, and per-alias request counts from the metrics exposition
+
+#### Scenario: Gateway unreachable is stated
+- **WHEN** the metrics/health fetches fail
+- **THEN** the status strip reads unreachable instead of showing stale numbers as if live
+
 ### Requirement: Stream TTFT timeout
 The system SHALL, when `[upstream].stream_ttft_timeout_secs` is set above 0, end a streaming relay with the structured terminal error event (and no `[DONE]`, no usage record) if no upstream byte arrives within that many seconds of the relay starting.
 

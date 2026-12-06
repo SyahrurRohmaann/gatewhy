@@ -31,8 +31,17 @@ pub mod telemetry;
 pub mod usage;
 pub mod util;
 
+/// Web console page (web-console): the static Papan Pool page,
+/// embedded in the binary so one artifact serves everything.
+const CONSOLE_HTML: &str = include_str!("../web/index.html");
+
+async fn console_page() -> axum::response::Html<&'static str> {
+    axum::response::Html(CONSOLE_HTML)
+}
+
 pub fn build_router(state: Arc<SharedState>) -> Router {
     Router::new()
+        .route("/", get(console_page))
         .route(
             "/v1/chat/completions",
             get(route_request).post(route_request),
