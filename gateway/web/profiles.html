@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gatewhy — Profil &amp; Alias</title>
+<link rel="stylesheet" href="/assets/console.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <span class="bars" aria-hidden="true"><i style="height:6px"></i><i style="height:12px"></i><i style="height:18px"></i><i style="height:10px"></i><i style="height:15px"></i></span>
+      <span><span class="name">GATEWHY</span><br><span class="sub">AI GATEWAY · 127.0.0.1:8080</span></span>
+    </div>
+    <nav class="main" aria-label="Utama">
+      <a href="/">RINGKASAN</a><a href="/pool">POOL</a><a href="/model">MODEL</a><a href="/log">LOG</a><a href="/settings">PENGATURAN</a>
+    </nav>
+  </header>
+  <div class="strip" aria-label="Status gateway">
+    <span id="strip-status"><span class="ok-dot" aria-hidden="true"></span><b>MEMUAT…</b></span>
+    <span id="strip-pool">POOL <b>—</b></span>
+    <span class="right">UTC <b id="clock">--:--:--</b></span>
+  </div>
+
+  <div class="sec-head">
+    <h2>PROFIL &amp; ALIAS</h2>
+    <p>SATU PROVIDER BANYAK KUNCI · SATU MODEL BANYAK ALIAS · TAHAP 7A</p>
+  </div>
+
+  <section class="panel" aria-label="Rantai override">
+    <div class="cap"><span>RANTAI OVERRIDE</span><span>ADR-0010</span></div>
+    <div class="body">
+      <p style="margin:0;font-size:15px;font-weight:600;letter-spacing:.06em">GLOBAL → PROVIDER → MODEL → ALIAS → DEPLOYMENT</p>
+      <p style="color:var(--ink-dim);margin:10px 0 0">Field yang disetel langsung pada deployment selalu menang. Konfigurasi lama (`aliases`/`deployments` tanpa profil) berperilaku identik. Pemilihan key: sehat dulu, lalu in-flight terendah, seri dipecah bobot.</p>
+    </div>
+  </section>
+
+  <section class="pool" aria-label="Provider bersama" id="provider-live" style="margin-top:24px">
+    <div class="row head-row" aria-hidden="true"><span>PARTISI POOL</span><span>KEY SEHAT</span><span>COOLDOWN</span><span>RETIRE</span></div>
+    <div class="row"><div><span class="status">MEMUAT DARI /metrics…</span></div></div>
+  </section>
+
+  <section class="panel" aria-label="Catatan jujur" style="margin-top:24px">
+    <div class="cap"><span>YANG TIDAK DIEKSPOS API</span><span>JUJUR</span></div>
+    <div class="body">
+      <p style="margin:0;color:var(--ink-dim)">Tidak ada endpoint yang mendaftar profil provider/model secara mentah (sengaja: isinya berdekatan dengan secret konfigurasi). Halaman ini menampilkan kesehatan partisi pool dari `/metrics`; definisi profil tetap di `config.toml`.</p>
+    </div>
+  </section>
+
+  <footer>
+    <span>GATEWHY · AI GATEWAY</span>
+    <span>PARTISI POOL DARI gatewhy_pool_keys · DEFINISI PROFIL TETAP DI config.toml</span>
+    <span class="push">DESIGN · IKEDA DATAMATICS</span>
+  </footer>
+</div>
+<script src="/assets/console.js"></script>
+<script>
+(function(){
+  "use strict";
+  gwBoot();
+
+  async function load(){
+    var sec = document.getElementById("provider-live");
+    try{
+      var series = await gwMetrics();
+      var byDep = {};
+      series.forEach(function(s){
+        if(s.name!=="gatewhy_pool_keys") return;
+        var d = s.labels.deployment || "(implisit/global)";
+        byDep[d] = byDep[d] || {a:0,c:0,r:0};
+        if(s.labels.state==="available") byDep[d].a++;
+        else if(s.labels.state==="cooldown") byDep[d].c++;
+        else if(s.labels.state==="retired") byDep[d].r++;
+      });
+      var heads = sec.querySelector(".head-row");
+      sec.innerHTML=""; if(heads) sec.appendChild(heads);
+      var names = Object.keys(byDep).sort();
+      if(!names.length){
+        sec.insertAdjacentHTML("beforeend",'<div class="row"><div><span class="status">POOL KOSONG</span></div></div>');
+        return;
+      }
+      names.forEach(function(d){
+        var v = byDep[d];
+        sec.insertAdjacentHTML("beforeend",
+          '<div class="row"><div><span class="kname">'+gwEsc(d)+'</span></div>'+
+          '<div><span class="num">'+v.a+'</span></div>'+
+          '<div><span class="num">'+v.c+'</span></div>'+
+          '<div><span class="num">'+v.r+'</span></div></div>');
+      });
+    }catch(e){
+      sec.insertAdjacentHTML("beforeend",'<div class="row"><div><span class="status">GAGAL MEMUAT<span class="why">'+gwEsc(String(e.message||e))+'</span></span></div></div>');
+    }
+  }
+  load();
+  setInterval(load,5000);
+})();
+</script>
+</body>
+</html>

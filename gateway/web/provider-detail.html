@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gatewhy — Provider Detail</title>
+<link rel="stylesheet" href="/assets/console.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <span class="bars" aria-hidden="true"><i style="height:6px"></i><i style="height:12px"></i><i style="height:18px"></i><i style="height:10px"></i><i style="height:15px"></i></span>
+      <span><span class="name">GATEWHY</span><br><span class="sub">AI GATEWAY · 127.0.0.1:8080</span></span>
+    </div>
+    <nav class="main" aria-label="Utama">
+      <a href="/">RINGKASAN</a><a href="/pool">POOL</a><a href="/model">MODEL</a><a href="/log">LOG</a><a href="/settings">PENGATURAN</a>
+    </nav>
+  </header>
+  <div class="strip" aria-label="Status gateway">
+    <span id="strip-status"><span class="ok-dot" aria-hidden="true"></span><b>MEMUAT…</b></span>
+    <span id="strip-pool">POOL <b>—</b></span>
+    <span class="right">UTC <b id="clock">--:--:--</b></span>
+  </div>
+
+  <div class="sec-head">
+    <h2 id="detail-title">DETAIL DEPLOYMENT</h2>
+    <p id="detail-sub">KEY DI DALAM PARTISI INI · DARI /metrics</p>
+  </div>
+
+  <section class="pool" aria-label="Key per deployment" id="detail-live" style="margin-top:8px">
+    <div class="row head-row" aria-hidden="true"><span>NAMA KEY</span><span>STATUS</span><span>DEPLOYMENT</span><span>IN-FLIGHT</span><span>LATENSI EMA</span></div>
+    <div class="row"><div><span class="status">MEMUAT…</span></div></div>
+  </section>
+
+  <p style="margin-top:16px"><a href="/providers" style="font-size:11px;letter-spacing:.2em">← SEMUA PROVIDER</a></p>
+
+  <footer>
+    <span>GATEWHY · AI GATEWAY</span>
+    <span>KEY DARI gatewhy_pool_keys · IN-FLIGHT &amp; LATENSI DARI gauge deployment</span>
+    <span class="push">DESIGN · IKEDA DATAMATICS</span>
+  </footer>
+</div>
+<script src="/assets/console.js"></script>
+<script>
+(function(){
+  "use strict";
+  gwBoot();
+
+  var dep = new URLSearchParams(location.search).get("deployment") || "";
+  document.getElementById("detail-title").textContent = dep ? ("DEPLOYMENT · " + dep) : "DETAIL DEPLOYMENT";
+
+  async function load(){
+    var sec = document.getElementById("detail-live");
+    try{
+      var series = await gwMetrics();
+      var heads = sec.querySelector(".head-row");
+      var inflight = {}, latency = {};
+      series.forEach(function(s){
+        if(s.name==="gatewhy_deployment_in_flight") inflight[s.labels.deployment]=s.value;
+        if(s.name==="gatewhy_deployment_latency_us") latency[s.labels.deployment]=s.value;
+      });
+      var rows = series.filter(function(s){
+        return s.name==="gatewhy_pool_keys" && (!dep || s.labels.deployment===dep);
+      });
+      sec.innerHTML=""; if(heads) sec.appendChild(heads);
+      if(!rows.length){
+        sec.insertAdjacentHTML("beforeend",'<div class="row"><div><span class="status">TIDAK ADA KEY<span class="why">deployment ini kosong atau partisi tidak dikenal</span></span></div></div>');
+        return;
+      }
+      rows.sort(function(a,b){ return (a.labels.key||"").localeCompare(b.labels.key||""); }).forEach(function(s){
+        var st = s.labels.state || "?";
+        var label = st==="retired" ? "RETIRE" : (st==="cooldown" ? "COOLDOWN" : "AKTIF");
+        var d = s.labels.deployment || "";
+        var lat = latency[d];
+        sec.insertAdjacentHTML("beforeend",
+          '<div class="row'+(st==="retired"?" inverted":"")+'"><div><span class="kname">'+gwEsc(s.labels.key||"?")+'</span></div>'+
+          '<div><span class="status">'+gwEsc(label.toUpperCase())+'<span class="why">'+gwEsc(st)+'</span></span></div>'+
+          '<div class="modelcell">'+gwEsc(d||"—")+'</div>'+
+          '<div><span class="num">'+(inflight[d]!==undefined?inflight[d]:"—")+'</span></div>'+
+          '<div><span class="num">'+(lat!==undefined?gwFmt(lat)+" µs":"—")+'</span></div></div>');
+      });
+    }catch(e){
+      sec.insertAdjacentHTML("beforeend",'<div class="row"><div><span class="status">GAGAL MEMUAT<span class="why">'+gwEsc(String(e.message||e))+'</span></span></div></div>');
+    }
+  }
+  load();
+  setInterval(load,5000);
+})();
+</script>
+</body>
+</html>

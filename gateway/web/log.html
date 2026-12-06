@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gatewhy — Log</title>
+<link rel="stylesheet" href="/assets/console.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <span class="bars" aria-hidden="true"><i style="height:6px"></i><i style="height:12px"></i><i style="height:18px"></i><i style="height:10px"></i><i style="height:15px"></i></span>
+      <span><span class="name">GATEWHY</span><br><span class="sub">AI GATEWAY · 127.0.0.1:8080</span></span>
+    </div>
+    <nav class="main" aria-label="Utama">
+      <a href="/">RINGKASAN</a><a href="/pool">POOL</a><a href="/model">MODEL</a><a href="/log" aria-current="page">LOG</a><a href="/settings">PENGATURAN</a>
+    </nav>
+  </header>
+  <div class="strip" aria-label="Status gateway">
+    <span id="strip-status"><span class="ok-dot" aria-hidden="true"></span><b>MEMUAT…</b></span>
+    <span id="strip-pool">POOL <b>—</b></span>
+    <span class="right">UTC <b id="clock">--:--:--</b></span>
+  </div>
+
+  <div class="sec-head">
+    <h2>LOG &amp; AUDIT</h2>
+    <p>RING AUDIT ADMIN · AGREGAT USAGE · TOKEN DARI TAB INI SAJA</p>
+  </div>
+
+  <section class="panel" aria-label="Token admin">
+    <div class="cap"><span>TOKEN ADMIN (UNTUK AUDIT)</span><span>MEMORI TAB SAJA</span></div>
+    <div class="body">
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+        <input id="admin-token" type="password" autocomplete="off" placeholder="Bearer token (member ke atas)"
+          style="flex:1;min-width:280px;background:var(--void);color:var(--lumin);border:1px solid var(--hair-dim);padding:10px 12px;font-family:var(--mono);font-size:12px">
+        <button class="act" type="button" id="btn-load">MUAT LOG</button>
+      </div>
+      <p id="load-error" style="display:none;margin:10px 0 0"></p>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="Audit" style="margin-top:24px">
+    <div class="cap"><span>AUDIT ADMIN</span><span>TERBARU DI BAWAH</span></div>
+    <div class="body" id="audit-body">
+      <p style="margin:0;color:var(--ink-dim)">Masukkan token lalu MUAT LOG. Kejadian adalah aksi admin (client key, pricing, share) — bukan log request per-request.</p>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="Usage agregat" style="margin-top:24px">
+    <div class="cap"><span>USAGE AGREGAT</span><span>SEJAK START</span></div>
+    <div class="body" id="usage-body">
+      <p style="margin:0;color:var(--ink-dim)">Memuat dari /metrics…</p>
+    </div>
+  </section>
+
+  <footer>
+    <span>GATEWHY · AI GATEWAY</span>
+    <span>AUDIT DARI /_admin/v1/audit · USAGE DARI /metrics</span>
+    <span class="push">DESIGN · IKEDA DATAMATICS</span>
+  </footer>
+</div>
+<script src="/assets/console.js"></script>
+<script>
+(function(){
+  "use strict";
+  gwBoot();
+
+  async function loadUsage(){
+    var body = document.getElementById("usage-body");
+    try{
+      var series = await gwMetrics();
+      var pred = {};
+      series.forEach(function(s){
+        if(s.name==="gatewhy_requests_total" && s.labels.alias){
+          pred[s.labels.alias] = (pred[s.labels.alias]||0) + s.value;
+        }
+        if(s.name==="gatewhy_tokens_total" && s.labels.alias && s.labels.kind==="total"){
+          pred[s.labels.alias+"::__tok"] = (pred[s.labels.alias+"::__tok"]||0) + s.value;
+        }
+      });
+      var names = Object.keys(pred).filter(function(k){return !k.endsWith("::__tok");}).sort();
+      if(!names.length){ body.innerHTML = '<p style="margin:0;color:var(--ink-dim)">Belum ada request tercatat sejak start.</p>'; return; }
+      body.innerHTML = names.map(function(a){
+        return '<div class="alias-row"><span>'+gwEsc(a)+'</span><span class="up">—</span><span class="cnt">'+gwFmt(pred[a])+' req · '+gwFmt(pred[a+"::__tok"]||0)+' tok</span></div>';
+      }).join("");
+    }catch(e){
+      body.innerHTML = '<p style="margin:0">Gagal memuat usage: '+gwEsc(String(e.message||e))+"</p>";
+    }
+  }
+  loadUsage();
+
+  document.getElementById("btn-load").addEventListener("click", async function(){
+    var token = document.getElementById("admin-token").value.trim();
+    var body = document.getElementById("audit-body");
+    var errEl = document.getElementById("load-error");
+    errEl.style.display = "none";
+    try{
+      var resp = await fetch("/_admin/v1/audit", {headers:{Authorization:"Bearer "+token}});
+      if(!resp.ok) throw new Error("HTTP "+resp.status);
+      var data = await resp.json();
+      var entries = data.audit || [];
+      if(!entries.length){
+        body.innerHTML = '<p style="margin:0;color:var(--ink-dim)">Ring audit masih kosong.</p>';
+        return;
+      }
+      body.innerHTML = entries.map(function(e){
+        var when = new Date((e.ts_unix||0)*1000).toISOString().slice(11,19);
+        return '<div class="logline"><time>'+gwEsc(when)+'</time><span><span class="tag">'+gwEsc(e.action)+'</span> · '+gwEsc(e.actor)+' · '+gwEsc(e.target)+"</span></div>";
+      }).join("");
+    }catch(e){
+      errEl.style.display = "block";
+      errEl.textContent = "Gagal memuat audit: " + String(e.message||e) + " (token member ke atas dibutuhkan).";
+    }
+  });
+})();
+</script>
+</body>
+</html>

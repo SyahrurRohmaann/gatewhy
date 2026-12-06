@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gatewhy — Semantic Cache</title>
+<link rel="stylesheet" href="/assets/console.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <span class="bars" aria-hidden="true"><i style="height:6px"></i><i style="height:12px"></i><i style="height:18px"></i><i style="height:10px"></i><i style="height:15px"></i></span>
+      <span><span class="name">GATEWHY</span><br><span class="sub">AI GATEWAY · 127.0.0.1:8080</span></span>
+    </div>
+    <nav class="main" aria-label="Utama">
+      <a href="/">RINGKASAN</a><a href="/pool">POOL</a><a href="/model">MODEL</a><a href="/log">LOG</a><a href="/settings">PENGATURAN</a>
+    </nav>
+  </header>
+  <div class="strip" aria-label="Status gateway">
+    <span id="strip-status"><span class="ok-dot" aria-hidden="true"></span><b>MEMUAT…</b></span>
+    <span id="strip-pool">POOL <b>—</b></span>
+    <span class="right">UTC <b id="clock">--:--:--</b></span>
+  </div>
+
+  <div class="sec-head">
+    <h2>SEMANTIC CACHE</h2>
+    <p>PER-CLIENT SAJA · COSINE ≥ AMBANG ALIAS · TAHAP 7C</p>
+  </div>
+
+  <section class="panel" aria-label="Cara kerja">
+    <div class="cap"><span>BAGAIMANA HIT DIPUTUSKAN</span><span>PER-CLIENT SAJA</span></div>
+    <div class="body">
+      <div class="logline"><span><span class="tag">1 · EMBED</span> · POST {base_url}/v1/embeddings lewat deployment OpenAI-compatible pertama</span></div>
+      <div class="logline"><span><span class="tag">2 · COSINE</span> · vektor ternormalisasi; skor terbaik dalam partisi (identitas × alias)</span></div>
+      <div class="logline"><span><span class="tag">3 · HIT</span> · header x-semantic-cache: HIT; chat upstream tidak dipanggil</span></div>
+      <div class="logline"><span><span class="tag">LEWATI</span> · streaming/tools/non-teks tidak pernah di-embed; gagal embedding = jalur normal</span></div>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="Pengaturan" style="margin-top:24px">
+    <div class="cap"><span>PENGATURAN</span><span>DI ALIAS PROFILE</span></div>
+    <div class="body">
+      <dl class="kv">
+        <dt>semantic_cache</dt><dd>true / false (default mati)</dd>
+        <dt>semantic_similarity</dt><dd>0.95 (rentang (0, 1])</dd>
+        <dt>semantic_ttl_secs</dt><dd>3600</dd>
+        <dt>embedding_model</dt><dd>wajib bila aktif</dd>
+        <dd class="note">Teks yang di-embed adalah percakapan teks murni (label role, maks 8.000 karakter). Jawaban tersimpan persis seperti dikirim ke klien. Tidak ada endpoint hit-rate — halaman ini tidak mengarang angka.</dd>
+      </dl>
+    </div>
+  </section>
+
+  <footer>
+    <span>GATEWHY · AI GATEWAY</span>
+    <span>HALAMAN PENJELAS · TIDAK ADA ANGKA HIT-RATE YANG DIKLAIM</span>
+    <span class="push">DESIGN · IKEDA DATAMATICS</span>
+  </footer>
+</div>
+<script src="/assets/console.js"></script>
+<script>(function(){ "use strict"; gwBoot(); })();</script>
+</body>
+</html>

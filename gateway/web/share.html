@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gatewhy — Share</title>
+<link rel="stylesheet" href="/assets/console.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <span class="bars" aria-hidden="true"><i style="height:6px"></i><i style="height:12px"></i><i style="height:18px"></i><i style="height:10px"></i><i style="height:15px"></i></span>
+      <span><span class="name">GATEWHY</span><br><span class="sub">AI GATEWAY · 127.0.0.1:8080</span></span>
+    </div>
+    <nav class="main" aria-label="Utama">
+      <a href="/">RINGKASAN</a><a href="/pool">POOL</a><a href="/model">MODEL</a><a href="/log">LOG</a><a href="/settings">PENGATURAN</a>
+    </nav>
+  </header>
+  <div class="strip" aria-label="Status gateway">
+    <span id="strip-status"><span class="ok-dot" aria-hidden="true"></span><b>MEMUAT…</b></span>
+    <span id="strip-pool">POOL <b>—</b></span>
+    <span class="right">UTC <b id="clock">--:--:--</b></span>
+  </div>
+
+  <div class="sec-head">
+    <h2>SHARE</h2>
+    <p>HANYA ADMIN MEMBUAT · BACA BUTUH AUTH · SURVIVE RESTART · TAHAP 7E</p>
+  </div>
+
+  <section class="panel" aria-label="Token admin">
+    <div class="cap"><span>TOKEN ADMIN</span><span>MEMORI TAB SAJA</span></div>
+    <div class="body">
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+        <input id="admin-token" type="password" autocomplete="off" placeholder="Bearer token (master/admin untuk menulis)"
+          style="flex:1;min-width:280px;background:var(--void);color:var(--lumin);border:1px solid var(--hair-dim);padding:10px 12px;font-family:var(--mono);font-size:12px">
+        <button class="act" type="button" id="btn-load">MUAT DAFTAR</button>
+      </div>
+      <p id="load-error" style="display:none;margin:10px 0 0"></p>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="Daftar share" style="margin-top:24px">
+    <div class="cap"><span>SHARE AKTIF</span><span id="share-count">—</span></div>
+    <div class="body" id="shares-body">
+      <p style="margin:0;color:var(--ink-dim)">Masukkan token lalu MUAT DAFTAR. Membaca isi share memakai halaman /share/{id} dengan auth gateway apa pun yang valid.</p>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="Buat share" style="margin-top:24px">
+    <div class="cap"><span>BUAT SHARE BARU</span><span>ADMIN SAJA</span></div>
+    <div class="body">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px 20px">
+        <label style="font-size:11px;letter-spacing:.18em;color:var(--ink-dim)">JUDUL (OPSIONAL)
+          <input id="f-title" type="text" placeholder="mis. Team combo" style="display:block;width:100%;margin-top:6px;background:var(--void);color:var(--lumin);border:1px solid var(--hair-dim);padding:10px 12px;font-family:var(--mono);font-size:12px">
+        </label>
+        <label style="font-size:11px;letter-spacing:.18em;color:var(--ink-dim)">ALIAS (PISAHKAN KOMA)
+          <input id="f-aliases" type="text" placeholder="fast, guarded" style="display:block;width:100%;margin-top:6px;background:var(--void);color:var(--lumin);border:1px solid var(--hair-dim);padding:10px 12px;font-family:var(--mono);font-size:12px">
+        </label>
+      </div>
+      <div style="margin-top:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+        <button class="act" type="button" id="btn-create" disabled>BUAT SHARE</button>
+        <span style="font-size:11px;letter-spacing:.1em;color:var(--ink-faint)">snapshot bebas-secret; tanpa expiry bila expires_in_days kosong</span>
+      </div>
+      <p id="create-error" style="display:none;margin:10px 0 0"></p>
+      <p id="create-ok" style="display:none;margin:10px 0 0"></p>
+    </div>
+  </section>
+
+  <footer>
+    <span>GATEWHY · AI GATEWAY</span>
+    <span>SNAPSHOT DARI /_admin/v1/shares · FILE DI [SHARE].DATA_DIR · TANPA SECRET</span>
+    <span class="push">DESIGN · IKEDA DATAMATICS</span>
+  </footer>
+</div>
+<script src="/assets/console.js"></script>
+<script>
+(function(){
+  "use strict";
+  gwBoot();
+  var token = "";
+  function headers(extra){
+    var h = Object.assign({}, extra||{});
+    if (token) h["Authorization"] = "Bearer " + token;
+    return h;
+  }
+  async function loadList(){
+    var body = document.getElementById("shares-body");
+    var errEl = document.getElementById("load-error");
+    try{
+      var resp = await fetch("/_admin/v1/shares", {headers: headers()});
+      if(!resp.ok) throw new Error("HTTP "+resp.status);
+      errEl.style.display = "none";
+      var data = await resp.json();
+      var shares = data.shares || [];
+      document.getElementById("share-count").textContent = shares.length + " SHARE";
+      document.getElementById("btn-create").disabled = false;
+      if(!shares.length){ body.innerHTML = '<p style="margin:0;color:var(--ink-dim)">Belum ada share. Buat yang pertama di bawah.</p>'; return; }
+      body.innerHTML = shares.map(function(s){
+        var exp = s.expires_at_unix ? new Date(s.expires_at_unix*1000).toISOString().slice(0,10) : "tidak pernah";
+        return '<div class="alias-row"><span>'+gwEsc(s.title||"(tanpa judul)")+
+          '<br><span class="up">'+gwEsc(s.id)+' · '+gwEsc((s.aliases||[]).join(", "))+' · oleh '+gwEsc(s.created_by||"?")+'</span></span>'+
+          '<span class="inject-tag">'+gwEsc(exp)+'</span>'+
+          '<span><a href="/share/'+gwEsc(s.id)+'" style="font-size:11px;letter-spacing:.16em">BACA</a> '+
+          '<button class="act" type="button" data-revoke="'+gwEsc(s.id)+'">CABUT</button></span></div>';
+      }).join("");
+      body.querySelectorAll("[data-revoke]").forEach(function(btn){
+        btn.addEventListener("click", function(){ revoke(btn.getAttribute("data-revoke")); });
+      });
+    }catch(e){
+      errEl.style.display = "block";
+      errEl.textContent = "Gagal memuat daftar: " + String(e.message||e) + " (token member ke atas dibutuhkan untuk daftar; admin untuk buat/cabut).";
+    }
+  }
+  async function revoke(id){
+    if(!window.confirm("Cabut share " + id + "? Halaman bacanya langsung 404.")) return;
+    var resp = await fetch("/_admin/v1/shares/" + encodeURIComponent(id), {method:"DELETE", headers: headers()});
+    if(!resp.ok){ window.alert("Cabut gagal ("+resp.status+")"); return; }
+    loadList();
+  }
+  document.getElementById("btn-load").addEventListener("click", function(){
+    token = document.getElementById("admin-token").value.trim();
+    loadList();
+  });
+  document.getElementById("btn-create").addEventListener("click", async function(){
+    var errEl = document.getElementById("create-error");
+    var okEl = document.getElementById("create-ok");
+    errEl.style.display = "none"; okEl.style.display = "none";
+    var aliases = document.getElementById("f-aliases").value.split(",").map(function(s){return s.trim();}).filter(Boolean);
+    if(!aliases.length){ errEl.style.display="block"; errEl.textContent="Alias wajib diisi (pisahkan koma)."; return; }
+    var payload = { aliases: aliases };
+    var title = document.getElementById("f-title").value.trim();
+    if(title) payload.title = title;
+    var resp = await fetch("/_admin/v1/shares", {method:"POST", headers: headers({"Content-Type":"application/json"}), body: JSON.stringify(payload)});
+    var data = {}; try{ data = await resp.json(); }catch(e){}
+    if(!resp.ok){
+      errEl.style.display="block";
+      errEl.textContent = "Gagal ("+resp.status+"): " + ((data.error&&data.error.message)||"periksa alias dan peran token (admin dibutuhkan).");
+      return;
+    }
+    okEl.style.display = "block";
+    okEl.innerHTML = 'Share dibuat: <a href="/share/'+gwEsc(data.id)+'">/share/'+gwEsc(data.id)+"</a>";
+    loadList();
+  });
+})();
+</script>
+</body>
+</html>

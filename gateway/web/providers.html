@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gatewhy — Providers</title>
+<link rel="stylesheet" href="/assets/console.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <span class="bars" aria-hidden="true"><i style="height:6px"></i><i style="height:12px"></i><i style="height:18px"></i><i style="height:10px"></i><i style="height:15px"></i></span>
+      <span><span class="name">GATEWHY</span><br><span class="sub">AI GATEWAY · 127.0.0.1:8080</span></span>
+    </div>
+    <nav class="main" aria-label="Utama">
+      <a href="/">RINGKASAN</a><a href="/pool">POOL</a><a href="/model">MODEL</a><a href="/log">LOG</a><a href="/settings">PENGATURAN</a>
+    </nav>
+  </header>
+  <div class="strip" aria-label="Status gateway">
+    <span id="strip-status"><span class="ok-dot" aria-hidden="true"></span><b>MEMUAT…</b></span>
+    <span id="strip-pool">POOL <b>—</b></span>
+    <span class="right">UTC <b id="clock">--:--:--</b></span>
+  </div>
+
+  <div class="sec-head">
+    <h2>PROVIDERS</h2>
+    <p>AGREGAT POOL PER DEPLOYMENT DARI /metrics</p>
+  </div>
+
+  <section class="pool" aria-label="Pool per deployment" id="providers-live" style="margin-top:8px">
+    <div class="row head-row" aria-hidden="true"><span>DEPLOYMENT</span><span>KEY SEHAT</span><span>COOLDOWN</span><span>RETIRE</span><span></span></div>
+    <div class="row"><div><span class="status">MEMUAT DARI /metrics…</span></div></div>
+  </section>
+
+  <footer>
+    <span>GATEWHY · AI GATEWAY</span>
+    <span>AGREGAT DARI gatewhy_pool_keys · KLIK BARIS UNTUK DETAIL PER DEPLOYMENT</span>
+    <span class="push">DESIGN · IKEDA DATAMATICS</span>
+  </footer>
+</div>
+<script src="/assets/console.js"></script>
+<script>
+(function(){
+  "use strict";
+  gwBoot();
+
+  async function load(){
+    var sec = document.getElementById("providers-live");
+    try{
+      var series = await gwMetrics();
+      var byDep = {};
+      series.forEach(function(s){
+        if(s.name!=="gatewhy_pool_keys") return;
+        var d = s.labels.deployment || "(implisit/global)";
+        byDep[d] = byDep[d] || {avail:0, cool:0, ret:0};
+        if(s.labels.state==="available") byDep[d].avail++;
+        else if(s.labels.state==="cooldown") byDep[d].cool++;
+        else if(s.labels.state==="retired") byDep[d].ret++;
+      });
+      var heads = sec.querySelector(".head-row");
+      sec.innerHTML=""; if(heads) sec.appendChild(heads);
+      var names = Object.keys(byDep).sort();
+      if(!names.length){
+        sec.insertAdjacentHTML("beforeend",'<div class="row"><div><span class="status">POOL KOSONG<span class="why">belum ada key terdaftar</span></span></div></div>');
+        return;
+      }
+      names.forEach(function(d){
+        var v = byDep[d];
+        var total = v.avail+v.cool+v.ret;
+        var status = v.ret>0 ? "SEBAGIAN RETIRE" : (v.cool>0 ? "SEBAGIAN COOLDOWN" : "SEHAT");
+        var detail = "/providers/detail?deployment=" + encodeURIComponent(d);
+        sec.insertAdjacentHTML("beforeend",
+          '<div class="row"><div><span class="kname">'+gwEsc(d)+'</span></div>'+
+          '<div><span class="num">'+v.avail+'<span class="small">/'+total+' tersedia</span></span></div>'+
+          '<div><span class="num">'+v.cool+'</span></div>'+
+          '<div><span class="num">'+v.ret+'</span></div>'+
+          '<div><a class="act" href="'+gwEsc(detail)+'">BUKA</a></div></div>');
+        void status;
+      });
+    }catch(e){
+      sec.insertAdjacentHTML("beforeend",'<div class="row"><div><span class="status">GAGAL MEMUAT<span class="why">'+gwEsc(String(e.message||e))+'</span></span></div></div>');
+    }
+  }
+  load();
+  setInterval(load,5000);
+})();
+</script>
+</body>
+</html>

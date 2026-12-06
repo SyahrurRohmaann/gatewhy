@@ -287,9 +287,16 @@ Realtime & embedding fase pertama **OpenAI-compatible saja**
   sama), data hidup dari `/metrics` + `/healthz`, refresh 5 dtk,
   keadaan tak-terjangkau dinyatakan jujur. Audit: 104 unit + 81 e2e
   + golden hijau, clippy/fmt/release/smoke bersih.
-- Berikutnya: halaman frontend lain dengan pola yang sama
-  (Pool, Model, Log, Pengaturan, Providers…) — satu file per
-  halaman di `gateway/web/`, route mengikuti namanya.
+- ✅ Halaman frontend lanjutan (`web-pages`): `/pool` (client keys
+  baca+tulis asli lewat Admin API; token hanya di memori tab,
+  `token_once` ditampilkan sekali), `/model`, `/log`, `/settings`,
+  `/providers`, `/providers/detail`, `/deployments`, `/profiles`,
+  `/semantic`, `/realtime`, `/share` — satu file per halaman di
+  `gateway/web/`, stylesheet+script bersama disajikan dari
+  `/assets/console.css|js`, data hanya dari endpoint yang sudah
+  ada (tidak ada yang dikarang). Audit: 104 unit + 82 e2e + golden
+  hijau, clippy/fmt/release bersih, semua route terverifikasi HTTP
+  dari binary berjalan, screenshot Pool via server sungguhan bersih.
 
 ## Non-goals roadmap
 

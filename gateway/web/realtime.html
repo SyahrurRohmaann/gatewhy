@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gatewhy — Realtime</title>
+<link rel="stylesheet" href="/assets/console.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <span class="bars" aria-hidden="true"><i style="height:6px"></i><i style="height:12px"></i><i style="height:18px"></i><i style="height:10px"></i><i style="height:15px"></i></span>
+      <span><span class="name">GATEWHY</span><br><span class="sub">AI GATEWAY · 127.0.0.1:8080</span></span>
+    </div>
+    <nav class="main" aria-label="Utama">
+      <a href="/">RINGKASAN</a><a href="/pool">POOL</a><a href="/model">MODEL</a><a href="/log">LOG</a><a href="/settings">PENGATURAN</a>
+    </nav>
+  </header>
+  <div class="strip" aria-label="Status gateway">
+    <span id="strip-status"><span class="ok-dot" aria-hidden="true"></span><b>MEMUAT…</b></span>
+    <span id="strip-pool">POOL <b>—</b></span>
+    <span class="right">UTC <b id="clock">--:--:--</b></span>
+  </div>
+
+  <div class="sec-head">
+    <h2>REALTIME</h2>
+    <p>GET /v1/REALTIME?MODEL=&lt;ALIAS&gt; · OPENAI-COMPATIBLE SAJA · TAHAP 7D</p>
+  </div>
+
+  <section class="panel" aria-label="Cara sesi dibuka">
+    <div class="cap"><span>BAGAIMANA SESI DIBUKA</span><span>TANPA TRANSLASI EVENT</span></div>
+    <div class="body">
+      <div class="logline"><span><span class="tag">1 · UPGRADE + AUTH</span> · Bearer gateway key; allowlist model &amp; IP berlaku sama seperti HTTP</span></div>
+      <div class="logline"><span><span class="tag">2 · PILIH DEPLOYMENT</span> · deployment OpenAI-compatible pertama yang eligible menurut strategi alias</span></div>
+      <div class="logline"><span><span class="tag">3 · SATU KUNCI</span> · key terpilih mengautentikasi koneksi upstream untuk seluruh sesi (sticky)</span></div>
+      <div class="logline"><span><span class="tag">USAGE</span> · response.done membawa response.usage — dicatat sekali per event</span></div>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="Kontrak error" style="margin-top:24px">
+    <div class="cap"><span>KONTRAK ERROR</span><span>SEBELUM UPGRADE</span></div>
+    <div class="body">
+      <dl class="kv">
+        <dt>401 invalid_api_key</dt><dd>tanpa / Bearer salah</dd>
+        <dt>400 unknown_model_alias</dt><dd>model tak ter-resolve</dd>
+        <dt>400 realtime_not_supported</dt><dd>tak ada deployment OpenAI-compatible</dd>
+        <dt>403 model_not_allowed / ip_not_allowed</dt><dd>di luar allowlist</dd>
+        <dd class="note">Frame teks/biner diteruskan apa adanya dua arah. Putus di satu sisi menutup sisi lain. Daftar sesi aktif tidak diekspos endpoint mana pun — halaman ini tidak mengarangnya.</dd>
+      </dl>
+    </div>
+  </section>
+
+  <footer>
+    <span>GATEWHY · AI GATEWAY</span>
+    <span>HALAMAN PENJELAS KONTRAK · SESI TIDAK DIRINCI DI MANA PUN</span>
+    <span class="push">DESIGN · IKEDA DATAMATICS</span>
+  </footer>
+</div>
+<script src="/assets/console.js"></script>
+<script>(function(){ "use strict"; gwBoot(); })();</script>
+</body>
+</html>

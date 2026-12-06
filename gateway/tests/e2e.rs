@@ -5862,6 +5862,68 @@ async fn web_console_served_at_root() {
 }
 
 // ---------------------------------------------------------------------------
+// web-pages change (halaman konsol lanjutan)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn web_console_subpages_and_assets_served() {
+    let app = app_for("http://127.0.0.1:9").await;
+    for (path, marker) in [
+        ("/pool", "POOL KEY"),
+        ("/model", "MODEL"),
+        ("/log", "LOG"),
+        ("/settings", "PENGATURAN"),
+        ("/providers", "PROVIDERS"),
+        ("/providers/detail?deployment=x", "DEPLOYMENT"),
+        ("/deployments", "DEPLOYMENTS"),
+        ("/profiles", "PROFIL"),
+        ("/semantic", "SEMANTIC"),
+        ("/realtime", "REALTIME"),
+        ("/share", "SHARE"),
+    ] {
+        let req = axum::http::Request::builder()
+            .method("GET")
+            .uri(path)
+            .body(axum::body::Body::empty())
+            .unwrap();
+        let resp = app.clone().oneshot(req).await.unwrap();
+        assert_eq!(resp.status(), axum::http::StatusCode::OK, "{path}");
+        let ct = resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("");
+        assert!(ct.contains("text/html"), "{path} content-type: {ct}");
+        let bytes = axum::body::to_bytes(resp.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        let html = String::from_utf8_lossy(&bytes);
+        assert!(html.contains("GATEWHY"), "{path} renders shell");
+        assert!(html.contains(marker), "{path} contains marker {marker}");
+    }
+    // Shared assets.
+    for (path, needle) in [
+        ("/assets/console.css", "--void"),
+        ("/assets/console.js", "gwBoot"),
+    ] {
+        let req = axum::http::Request::builder()
+            .method("GET")
+            .uri(path)
+            .body(axum::body::Body::empty())
+            .unwrap();
+        let resp = app.clone().oneshot(req).await.unwrap();
+        assert_eq!(resp.status(), axum::http::StatusCode::OK, "{path}");
+        let bytes = axum::body::to_bytes(resp.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        assert!(
+            String::from_utf8_lossy(&bytes).contains(needle),
+            "{path} asset content"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
 // graceful-shutdown change
 // ---------------------------------------------------------------------------
 

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gatewhy — Model</title>
+<link rel="stylesheet" href="/assets/console.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <span class="bars" aria-hidden="true"><i style="height:6px"></i><i style="height:12px"></i><i style="height:18px"></i><i style="height:10px"></i><i style="height:15px"></i></span>
+      <span><span class="name">GATEWHY</span><br><span class="sub">AI GATEWAY · 127.0.0.1:8080</span></span>
+    </div>
+    <nav class="main" aria-label="Utama">
+      <a href="/">RINGKASAN</a><a href="/pool">POOL</a><a href="/model" aria-current="page">MODEL</a><a href="/log">LOG</a><a href="/settings">PENGATURAN</a>
+    </nav>
+  </header>
+  <div class="strip" aria-label="Status gateway">
+    <span id="strip-status"><span class="ok-dot" aria-hidden="true"></span><b>MEMUAT…</b></span>
+    <span id="strip-pool">POOL <b>—</b></span>
+    <span class="right">UTC <b id="clock">--:--:--</b></span>
+  </div>
+
+  <div class="sec-head">
+    <h2>MODEL &amp; ALIAS</h2>
+    <p>ALIAS DARI /v1/MODELS · REQUEST &amp; TOKEN DARI /metrics</p>
+  </div>
+  <section class="panel" aria-label="Token untuk /v1/models">
+    <div class="cap"><span>TOKEN KLIEN</span><span>MEMORI TAB SAJA</span></div>
+    <div class="body">
+      <p style="margin:0 0 10px;color:var(--ink-dim)">Daftar alias mengikuti token ini (allowlist per klien berlaku). Kosongkan untuk melihat perilaku tanpa auth.</p>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+        <input id="client-token" type="password" autocomplete="off" placeholder="Bearer token klien"
+          style="flex:1;min-width:280px;background:var(--void);color:var(--lumin);border:1px solid var(--hair-dim);padding:10px 12px;font-family:var(--mono);font-size:12px">
+        <button class="act" type="button" id="btn-load">MUAT</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="pool" aria-label="Daftar alias" id="model-live" style="margin-top:24px">
+    <div class="row head-row" aria-hidden="true"><span>ALIAS</span><span>UPSTREAM</span><span>REQUEST</span><span>TOKEN</span></div>
+    <div class="row"><div><span class="status">Masukkan token lalu MUAT — atau master key langsung termuat otomatis di percobaan pertama bila Anda menyediakannya.</span></div></div>
+  </section>
+
+  <footer>
+    <span>GATEWHY · AI GATEWAY</span>
+    <span>ALIAS DARI /v1/MODELS · ANGKA DARI /metrics (SEJAK START PROSES)</span>
+    <span class="push">DESIGN · IKEDA DATAMATICS</span>
+  </footer>
+</div>
+<script>
+(function(){
+  "use strict";
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var clock = document.getElementById("clock");
+  function tickClock(){ var d=new Date(); clock.textContent=[d.getUTCHours(),d.getUTCMinutes(),d.getUTCSeconds()].map(function(n){return String(n).padStart(2,"0")}).join(":"); }
+  tickClock(); if(!reduced) setInterval(tickClock,1000);
+  function esc(s){ return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+  function fmt(n){ return n.toLocaleString("id-ID"); }
+  function parseLabels(s){ var out={},m,re=/([a-zA-Z_][a-zA-Z0-9_]*)="((?:[^"\\]|\\.)*)"/g; while((m=re.exec(s))) out[m[1]]=m[2].replace(/\\(.)/g,"$1"); return out; }
+
+  async function refreshStrip(){
+    try{
+      var h = await fetch("/healthz",{cache:"no-store"});
+      var text = await (await fetch("/metrics",{cache:"no-store"})).text();
+      var healthy=0,total=0;
+      text.split("\n").forEach(function(l){ if(l.indexOf("gatewhy_pool_keys{")===0){ total++; if(l.indexOf('state="available"')>=0) healthy++; }});
+      document.getElementById("strip-status").innerHTML = h.ok ? '<span class="ok-dot" aria-hidden="true"></span><b>GATEWAY OK</b> · /healthz 200' : "<b>GATEWAY TAK TERJANGKAU</b> · "+h.status;
+      document.getElementById("strip-pool").innerHTML = "POOL UPSTREAM <b>"+healthy+"/"+total+" KEY SEHAT</b>";
+    }catch(e){ document.getElementById("strip-status").innerHTML="<b>GATEWAY TAK TERJANGKAU</b>"; }
+  }
+  refreshStrip(); setInterval(refreshStrip,5000);
+
+  async function load(){
+    var token = document.getElementById("client-token").value.trim();
+    var headers = token ? {Authorization:"Bearer "+token} : {};
+    var sec = document.getElementById("model-live");
+    var heads = sec.querySelector(".head-row");
+    try{
+      var mr = await fetch("/metrics",{cache:"no-store"});
+      var want = {};
+      (await mr.text()).split("\n").forEach(function(line){
+        if(!line||line[0]==="#")return;
+        var sp=line.lastIndexOf(" "); if(sp<0)return;
+        var head=line.slice(0,sp), val=parseFloat(line.slice(sp+1)); if(!isFinite(val))return;
+        var brace=head.indexOf("{"), name=brace<0?head:head.slice(0,brace);
+        var labels=brace<0?{}:parseLabels(head.slice(brace));
+        if(name==="gatewhy_requests_total" && labels.alias){
+          want[labels.alias]=want[labels.alias]||{req:0,tok:0,up:""};
+          want[labels.alias].req+=val; want[labels.alias].up=labels.upstream_model||want[labels.alias].up;
+        }
+        if(name==="gatewhy_tokens_total" && labels.alias && labels.kind==="total"){
+          want[labels.alias]=want[labels.alias]||{req:0,tok:0,up:""};
+          want[labels.alias].tok+=val;
+        }
+      });
+      var modelsResp = await fetch("/v1/models",{headers:headers});
+      var aliases = [];
+      if(modelsResp.ok){
+        var mj = await modelsResp.json();
+        aliases = (mj.data||[]).map(function(m){return m.id;});
+      }
+      sec.innerHTML=""; if(heads) sec.appendChild(heads);
+      var all = {};
+      aliases.forEach(function(a){ all[a]=want[a]||{req:0,tok:0,up:""}; });
+      Object.keys(want).forEach(function(a){ if(!all[a]) all[a]=want[a]; });
+      var names = Object.keys(all).sort();
+      if(!names.length){
+        sec.insertAdjacentHTML("beforeend",'<div class="row"><div><span class="status">TIDAK ADA ALIAS<span class="why">token ini tidak punya allowlist model, atau konfigurasi kosong</span></span></div></div>');
+        return;
+      }
+      names.forEach(function(a){
+        var w = all[a];
+        sec.insertAdjacentHTML("beforeend",
+          '<div class="row"><div><span class="kname">'+esc(a)+'</span></div>'+
+          '<div class="modelcell">'+esc(w.up||"—")+'</div>'+
+          '<div><span class="num">'+fmt(w.req)+'</span></div>'+
+          '<div><span class="num">'+fmt(w.tok)+'</span></div></div>');
+      });
+    }catch(e){
+      sec.insertAdjacentHTML("beforeend",'<div class="row"><div><span class="status">GAGAL MEMUAT<span class="why">'+esc(String(e.message||e))+'</span></span></div></div>');
+    }
+  }
+  document.getElementById("btn-load").addEventListener("click", load);
+  load();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gatewhy — Deployments</title>
+<link rel="stylesheet" href="/assets/console.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <span class="bars" aria-hidden="true"><i style="height:6px"></i><i style="height:12px"></i><i style="height:18px"></i><i style="height:10px"></i><i style="height:15px"></i></span>
+      <span><span class="name">GATEWHY</span><br><span class="sub">AI GATEWAY · 127.0.0.1:8080</span></span>
+    </div>
+    <nav class="main" aria-label="Utama">
+      <a href="/">RINGKASAN</a><a href="/pool">POOL</a><a href="/model">MODEL</a><a href="/log">LOG</a><a href="/settings">PENGATURAN</a>
+    </nav>
+  </header>
+  <div class="strip" aria-label="Status gateway">
+    <span id="strip-status"><span class="ok-dot" aria-hidden="true"></span><b>MEMUAT…</b></span>
+    <span id="strip-pool">POOL <b>—</b></span>
+    <span class="right">UTC <b id="clock">--:--:--</b></span>
+  </div>
+
+  <div class="sec-head">
+    <h2>DEPLOYMENTS</h2>
+    <p>CIRCUIT &amp; IN-FLIGHT PER DEPLOYMENT · DARI /metrics</p>
+  </div>
+
+  <section class="pool" aria-label="Deployment" id="dep-live" style="margin-top:8px">
+    <div class="row head-row" aria-hidden="true"><span>DEPLOYMENT</span><span>CIRCUIT</span><span>IN-FLIGHT</span><span>LATENSI EMA</span><span>KEY SEHAT</span></div>
+    <div class="row"><div><span class="status">MEMUAT DARI /metrics…</span></div></div>
+  </section>
+
+  <section class="panel" aria-label="Strategi seleksi" style="margin-top:24px">
+    <div class="cap"><span>STRATEGI SELEKSI</span><span>HEALTH-AWARE</span></div>
+    <div class="body">
+      <div class="logline"><span><span class="tag">WEIGHTED</span> · acak berbobot antar-deployment (default)</span></div>
+      <div class="logline"><span><span class="tag">ROUND-ROBIN</span> · bergiliran mulai dari tiket berikutnya</span></div>
+      <div class="logline"><span><span class="tag">PRIORITY</span> · urutan daftar = fallback chain</span></div>
+      <div class="logline"><span><span class="tag">LEAST-BUSY</span> · in-flight terendah dulu (6b)</span></div>
+      <div class="logline"><span><span class="tag">LOWEST-LATENCY</span> · EMA latensi terendah dulu; tanpa sampel = 0 (6b)</span></div>
+    </div>
+  </section>
+
+  <footer>
+    <span>GATEWHY · AI GATEWAY</span>
+    <span>CIRCUIT &amp; IN-FLIGHT DARI /metrics · LATENSI DARI gauge EMA DEPLOYMENT</span>
+    <span class="push">DESIGN · IKEDA DATAMATICS</span>
+  </footer>
+</div>
+<script src="/assets/console.js"></script>
+<script>
+(function(){
+  "use strict";
+  gwBoot();
+
+  async function load(){
+    var sec = document.getElementById("dep-live");
+    try{
+      var series = await gwMetrics();
+      var circuit = {}, inflight = {}, latency = {}, healthy = {}, total = {};
+      series.forEach(function(s){
+        var d = s.labels.deployment || "";
+        if(s.name==="gatewhy_circuit_open") circuit[d]=s.value;
+        if(s.name==="gatewhy_deployment_in_flight") inflight[d]=s.value;
+        if(s.name==="gatewhy_deployment_latency_us") latency[d]=s.value;
+        if(s.name==="gatewhy_pool_keys"){ total[d]=(total[d]||0)+1; if(s.labels.state==="available") healthy[d]=(healthy[d]||0)+1; }
+      });
+      var heads = sec.querySelector(".head-row");
+      sec.innerHTML=""; if(heads) sec.appendChild(heads);
+      var names = {};
+      Object.keys(circuit).forEach(function(d){names[d]=1});
+      Object.keys(total).forEach(function(d){names[d]=1});
+      var list = Object.keys(names).sort();
+      if(!list.length){
+        sec.insertAdjacentHTML("beforeend",'<div class="row"><div><span class="status">BELUM ADA DEPLOYMENT<span class="why">konfigurasi hanya memakai deployment implisit — barisnya muncul di /pool</span></span></div></div>');
+        return;
+      }
+      list.forEach(function(d){
+        var open = circuit[d] > 0;
+        sec.insertAdjacentHTML("beforeend",
+          '<div class="row'+(open?" inverted":"")+'"><div><span class="kname">'+gwEsc(d||"(implisit/global)")+'</span></div>'+
+          '<div><span class="status">'+(open?"TERBUKA":"TERTUTUP")+'<span class="why">circuit breaker per deployment</span></span></div>'+
+          '<div><span class="num">'+(inflight[d]!==undefined?inflight[d]:"—")+'</span></div>'+
+          '<div><span class="num">'+(latency[d]!==undefined?gwFmt(latency[d])+" µs":"—")+'</span></div>'+
+          '<div><span class="num">'+(healthy[d]||0)+' / '+(total[d]||0)+'</span></div></div>');
+      });
+    }catch(e){
+      sec.insertAdjacentHTML("beforeend",'<div class="row"><div><span class="status">GAGAL MEMUAT<span class="why">'+gwEsc(String(e.message||e))+'</span></span></div></div>');
+    }
+  }
+  load();
+  setInterval(load,5000);
+})();
+</script>
+</body>
+</html>

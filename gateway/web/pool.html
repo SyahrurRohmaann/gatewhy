@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gatewhy — Pool</title>
+<link rel="stylesheet" href="/assets/console.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="bars" aria-hidden="true"><i style="height:6px"></i><i style="height:12px"></i><i style="height:18px"></i><i style="height:10px"></i><i style="height:15px"></i></span>
+      <span>
+        <span class="name">GATEWHY</span><br>
+        <span class="sub">AI GATEWAY · 127.0.0.1:8080</span>
+      </span>
+    </div>
+    <nav class="main" aria-label="Utama">
+      <a href="/">RINGKASAN</a>
+      <a href="/pool" aria-current="page">POOL</a>
+      <a href="/model">MODEL</a>
+      <a href="/log">LOG</a>
+      <a href="/settings">PENGATURAN</a>
+    </nav>
+  </header>
+
+  <div class="strip" aria-label="Status gateway">
+    <span id="strip-status"><span class="ok-dot" aria-hidden="true"></span><b>MEMUAT…</b></span>
+    <span id="strip-pool">POOL <b>—</b></span>
+    <span class="right">UTC <b id="clock">--:--:--</b></span>
+  </div>
+
+  <div class="sec-head">
+    <h2>POOL KEY</h2>
+    <p>CLIENT KEYS VIA ADMIN API · TOKEN HANYA DI TAB INI · TAHAP 4 + KONSOL</p>
+  </div>
+
+  <section class="panel" aria-label="Token admin">
+    <div class="cap"><span>TOKEN ADMIN</span><span>MEMORI TAB SAJA</span></div>
+    <div class="body">
+      <p style="margin:0 0 10px;color:var(--ink-dim)">
+        Operasi tulis (buat/hapus client key) butuh token master/admin.
+        Token hanya disimpan di memori tab ini dan dikirim sebagai header
+        <code>Authorization: Bearer …</code> — tidak pernah ke localStorage,
+        tidak pernah ke log gateway.
+      </p>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+        <input id="admin-token" type="password" autocomplete="off" placeholder="Bearer token (master/admin)"
+          style="flex:1;min-width:280px;background:var(--void);color:var(--lumin);border:1px solid var(--hair-dim);padding:10px 12px;font-family:var(--mono);font-size:12px">
+        <button class="act" type="button" id="btn-connect">HUBUNGKAN</button>
+        <span id="auth-state" style="font-size:11px;letter-spacing:.18em;color:var(--ink-faint)">BELUM TERHUBUNG</span>
+      </div>
+      <p id="auth-error" style="display:none;color:var(--lumin);margin:10px 0 0"></p>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="Client keys" style="margin-top:24px">
+    <div class="cap"><span>CLIENT KEYS</span><span id="keys-count">—</span></div>
+    <div class="body" id="keys-body">
+      <p style="margin:0;color:var(--ink-dim)">Hubungkan token admin untuk memuat daftar. Status key upstream tampil dari /metrics di strip atas.</p>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="Buat client key" style="margin-top:24px">
+    <div class="cap"><span>BUAT CLIENT KEY</span><span>TOKEN DITAMPILKAN SEKALI</span></div>
+    <div class="body">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px 20px">
+        <label style="font-size:11px;letter-spacing:.18em;color:var(--ink-dim)">NAMA
+          <input id="f-name" type="text" placeholder="mis. tim-support" style="display:block;width:100%;margin-top:6px;background:var(--void);color:var(--lumin);border:1px solid var(--hair-dim);padding:10px 12px;font-family:var(--mono);font-size:12px">
+        </label>
+        <label style="font-size:11px;letter-spacing:.18em;color:var(--ink-dim)">MODEL YANG DIIZINKAN (PISAHKAN KOMA, KOSONG = SEMUA)
+          <input id="f-models" type="text" placeholder="fast, guarded" style="display:block;width:100%;margin-top:6px;background:var(--void);color:var(--lumin);border:1px solid var(--hair-dim);padding:10px 12px;font-family:var(--mono);font-size:12px">
+        </label>
+        <label style="font-size:11px;letter-spacing:.18em;color:var(--ink-dim)">PERAN
+          <select id="f-role" style="display:block;width:100%;margin-top:6px;background:var(--void);color:var(--lumin);border:1px solid var(--hair-dim);padding:10px 12px;font-family:var(--mono);font-size:12px">
+            <option value="member">member</option>
+            <option value="admin">admin</option>
+            <option value="viewer">viewer</option>
+          </select>
+        </label>
+        <label style="font-size:11px;letter-spacing:.18em;color:var(--ink-dim)">EXPIRES (HARI, KOSONG = TANPA)
+          <input id="f-exp" type="number" min="1" placeholder="mis. 30" style="display:block;width:100%;margin-top:6px;background:var(--void);color:var(--lumin);border:1px solid var(--hair-dim);padding:10px 12px;font-family:var(--mono);font-size:12px">
+        </label>
+      </div>
+      <div style="margin-top:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+        <button class="act" type="button" id="btn-create" disabled>BUAT KEY</button>
+        <span style="font-size:11px;letter-spacing:.1em;color:var(--ink-faint)">diterapkan memory-only sampai persistensi Admin API tiba (dinyatakan di respons server)</span>
+      </div>
+      <div id="create-result" style="display:none;margin-top:14px;border:1px solid var(--hair);padding:12px">
+        <div style="font-size:11px;letter-spacing:.22em;color:var(--ink-dim)">TOKEN — SALIN SEKARANG, HANYA SEKALI DITAMPILKAN</div>
+        <div id="create-token" style="font-size:15px;font-weight:600;margin-top:6px;overflow-wrap:anywhere"></div>
+      </div>
+      <p id="create-error" style="display:none;margin:10px 0 0"></p>
+    </div>
+  </section>
+
+  <footer>
+    <span>GATEWHY · AI GATEWAY</span>
+    <span>DATA ASLI DARI ADMIN API + /metrics · TOKEN ADMIN TIDAK PERNAH DISIMPAN HALAMAN INI</span>
+    <span class="push">DESIGN · IKEDA DATAMATICS</span>
+  </footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var clock = document.getElementById("clock");
+  function tickClock(){
+    var d = new Date();
+    clock.textContent = [d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()]
+      .map(function(n){ return String(n).padStart(2,"0"); }).join(":");
+  }
+  tickClock(); if (!reduced) setInterval(tickClock, 1000);
+
+  function esc(s){ return String(s).replace(/[&<>"']/g, function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+
+  /* strip status from /healthz + pool health from /metrics (unauthenticated, like the console) */
+  async function refreshStrip(){
+    try {
+      var health = await fetch("/healthz", {cache:"no-store"});
+      var text = await (await fetch("/metrics", {cache:"no-store"})).text();
+      var healthy = 0, total = 0;
+      text.split("\n").forEach(function(line){
+        if (line.indexOf("gatewhy_pool_keys{") === 0) {
+          total++;
+          if (line.indexOf('state="available"') >= 0) healthy++;
+        }
+      });
+      document.getElementById("strip-status").innerHTML = health.ok
+        ? '<span class="ok-dot" aria-hidden="true"></span><b>GATEWAY OK</b> · /healthz 200'
+        : "<b>GATEWAY TAK TERJANGKAU</b> · " + health.status;
+      document.getElementById("strip-pool").innerHTML = "POOL UPSTREAM <b>" + healthy + "/" + total + " KEY SEHAT</b>";
+    } catch (e) {
+      document.getElementById("strip-status").innerHTML = "<b>GATEWAY TAK TERJANGKAU</b>";
+    }
+  }
+  refreshStrip();
+  setInterval(refreshStrip, 5000);
+
+  var token = "";
+  function authHeaders(extra){
+    var h = Object.assign({}, extra || {});
+    if (token) h["Authorization"] = "Bearer " + token;
+    return h;
+  }
+  function setAuthState(msg, ok){
+    var el = document.getElementById("auth-state");
+    el.textContent = msg;
+    el.style.color = ok ? "var(--lumin)" : "var(--ink-faint)";
+    document.getElementById("btn-create").disabled = !ok;
+  }
+
+  async function loadKeys(){
+    var body = document.getElementById("keys-body");
+    var count = document.getElementById("keys-count");
+    try {
+      var resp = await fetch("/_admin/v1/client-keys", {headers: authHeaders()});
+      if (!resp.ok) throw new Error("HTTP " + resp.status);
+      var data = await resp.json();
+      var keys = data.keys || [];
+      count.textContent = keys.length + " KEY";
+      if (!keys.length) {
+        body.innerHTML = '<p style="margin:0;color:var(--ink-dim)">Belum ada client key. Master key tetap berlaku penuh.</p>';
+        return;
+      }
+      var rows = keys.map(function(k){
+        var models = (k.allowed_models && k.allowed_models.length) ? k.allowed_models.join(", ") : "semua";
+        var exp = k.expires_at ? ("habis " + new Date(k.expires_at * 1000).toISOString().slice(0,10)) : "tanpa expiry";
+        return '<div class="alias-row"><span>' + esc(k.name) +
+          '<br><span class="up">fp ' + esc(k.key_fingerprint || "—") + " · " + esc(models) + " · " + esc(exp) + '</span></span>' +
+          '<span class="inject-tag">' + esc(k.auth || "?") + "</span>" +
+          '<button class="act" type="button" data-delete="' + esc(k.name) + '">HAPUS</button></div>';
+      }).join("");
+      body.innerHTML = rows;
+      body.querySelectorAll("[data-delete]").forEach(function(btn){
+        btn.addEventListener("click", function(){ deleteKey(btn.getAttribute("data-delete")); });
+      });
+    } catch (e) {
+      body.innerHTML = '<p style="margin:0">Gagal memuat: ' + esc(String(e.message || e)) + "</p>";
+    }
+  }
+
+  async function deleteKey(name){
+    if (!window.confirm("Hapus client key \"" + name + "\"? Tokennya langsung tidak berlaku.")) return;
+    var resp = await fetch("/_admin/v1/client-keys/" + encodeURIComponent(name), {
+      method: "DELETE", headers: authHeaders()
+    });
+    if (!resp.ok) {
+      var detail = "";
+      try { detail = (await resp.json()).error.message || ""; } catch (e) {}
+      window.alert("Hapus gagal (" + resp.status + (detail ? ": " + detail : "") + ")");
+      return;
+    }
+    loadKeys();
+  }
+
+  document.getElementById("btn-connect").addEventListener("click", async function(){
+    token = document.getElementById("admin-token").value.trim();
+    if (!token) { setAuthState("TOKEN KOSONG", false); return; }
+    var resp = await fetch("/_admin/v1/client-keys", {headers: authHeaders()});
+    if (resp.ok) {
+      setAuthState("TERHUBUNG SEBAGAI ADMIN", true);
+      document.getElementById("auth-error").style.display = "none";
+      loadKeys();
+    } else {
+      setAuthState("DITOLAK (" + resp.status + ")", false);
+      var el = document.getElementById("auth-error");
+      el.style.display = "block";
+      el.textContent = resp.status === 401
+        ? "Token tidak dikenal. Periksa kembali master/admin key Anda."
+        : "Peran token ini tidak cukup untuk membaca daftar client key (butuh member ke atas).";
+    }
+  });
+
+  document.getElementById("btn-create").addEventListener("click", async function(){
+    var name = document.getElementById("f-name").value.trim();
+    var errEl = document.getElementById("create-error");
+    errEl.style.display = "none";
+    if (!name) {
+      errEl.style.display = "block";
+      errEl.textContent = "Nama wajib diisi.";
+      return;
+    }
+    var models = document.getElementById("f-models").value.split(",").map(function(s){ return s.trim(); }).filter(Boolean);
+    var payload = { name: name, role: document.getElementById("f-role").value };
+    if (models.length) payload.allowed_models = models;
+    var expDays = parseInt(document.getElementById("f-exp").value, 10);
+    if (isFinite(expDays) && expDays > 0) payload.expires_in_days = expDays;
+    var resp = await fetch("/_admin/v1/client-keys", {
+      method: "POST",
+      headers: authHeaders({"Content-Type": "application/json"}),
+      body: JSON.stringify(payload)
+    });
+    var data = {};
+    try { data = await resp.json(); } catch (e) {}
+    if (!resp.ok) {
+      errEl.style.display = "block";
+      errEl.textContent = "Gagal (" + resp.status + "): " + ((data.error && data.error.message) || "periksa nama (duplikat?) dan peran token.");
+      return;
+    }
+    var box = document.getElementById("create-result");
+    box.style.display = "block";
+    document.getElementById("create-token").textContent = data.token_once || "(tidak ada token di respons)";
+    loadKeys();
+  });
+})();
+</script>
+</body>
+</html>

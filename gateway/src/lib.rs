@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::response::Response;
 use axum::routing::get;
 use axum::Router;
 use thiserror::Error;
@@ -31,17 +32,72 @@ pub mod telemetry;
 pub mod usage;
 pub mod util;
 
-/// Web console page (web-console): the static Papan Pool page,
+/// Web console pages (web-console, web-pages): static pages
 /// embedded in the binary so one artifact serves everything.
+/// The shared stylesheet/script are served as assets.
 const CONSOLE_HTML: &str = include_str!("../web/index.html");
+const CONSOLE_CSS: &str = include_str!("../web/console.css");
+const CONSOLE_JS: &str = include_str!("../web/_shared.js");
+const POOL_HTML: &str = include_str!("../web/pool.html");
+const MODEL_HTML: &str = include_str!("../web/model.html");
+const LOG_HTML: &str = include_str!("../web/log.html");
+const SETTINGS_HTML: &str = include_str!("../web/settings.html");
+const PROVIDERS_HTML: &str = include_str!("../web/providers.html");
+const PROVIDER_DETAIL_HTML: &str = include_str!("../web/provider-detail.html");
+const DEPLOYMENTS_HTML: &str = include_str!("../web/deployments.html");
+const PROFILES_HTML: &str = include_str!("../web/profiles.html");
+const SEMANTIC_HTML: &str = include_str!("../web/semantic.html");
+const REALTIME_HTML: &str = include_str!("../web/realtime.html");
+const SHARE_HTML: &str = include_str!("../web/share.html");
 
-async fn console_page() -> axum::response::Html<&'static str> {
-    axum::response::Html(CONSOLE_HTML)
+fn html_page(body: &'static str) -> axum::response::Html<&'static str> {
+    axum::response::Html(body)
+}
+
+async fn console_css() -> Response {
+    use axum::http::header::CONTENT_TYPE;
+    use axum::response::IntoResponse;
+    let mut r = axum::body::Body::from(CONSOLE_CSS).into_response();
+    r.headers_mut().insert(
+        CONTENT_TYPE,
+        axum::http::HeaderValue::from_static("text/css; charset=utf-8"),
+    );
+    r
+}
+
+async fn console_js() -> Response {
+    use axum::http::header::CONTENT_TYPE;
+    use axum::response::IntoResponse;
+    let mut r = axum::body::Body::from(CONSOLE_JS).into_response();
+    r.headers_mut().insert(
+        CONTENT_TYPE,
+        axum::http::HeaderValue::from_static("text/javascript; charset=utf-8"),
+    );
+    r
 }
 
 pub fn build_router(state: Arc<SharedState>) -> Router {
     Router::new()
-        .route("/", get(console_page))
+        .route("/", get(|| async { html_page(CONSOLE_HTML) }))
+        .route("/pool", get(|| async { html_page(POOL_HTML) }))
+        .route("/model", get(|| async { html_page(MODEL_HTML) }))
+        .route("/log", get(|| async { html_page(LOG_HTML) }))
+        .route("/settings", get(|| async { html_page(SETTINGS_HTML) }))
+        .route("/providers", get(|| async { html_page(PROVIDERS_HTML) }))
+        .route(
+            "/providers/detail",
+            get(|| async { html_page(PROVIDER_DETAIL_HTML) }),
+        )
+        .route(
+            "/deployments",
+            get(|| async { html_page(DEPLOYMENTS_HTML) }),
+        )
+        .route("/profiles", get(|| async { html_page(PROFILES_HTML) }))
+        .route("/semantic", get(|| async { html_page(SEMANTIC_HTML) }))
+        .route("/realtime", get(|| async { html_page(REALTIME_HTML) }))
+        .route("/share", get(|| async { html_page(SHARE_HTML) }))
+        .route("/assets/console.css", get(console_css))
+        .route("/assets/console.js", get(console_js))
         .route(
             "/v1/chat/completions",
             get(route_request).post(route_request),

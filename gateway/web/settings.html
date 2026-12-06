@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gatewhy — Pengaturan</title>
+<link rel="stylesheet" href="/assets/console.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <span class="bars" aria-hidden="true"><i style="height:6px"></i><i style="height:12px"></i><i style="height:18px"></i><i style="height:10px"></i><i style="height:15px"></i></span>
+      <span><span class="name">GATEWHY</span><br><span class="sub">AI GATEWAY · 127.0.0.1:8080</span></span>
+    </div>
+    <nav class="main" aria-label="Utama">
+      <a href="/">RINGKASAN</a><a href="/pool">POOL</a><a href="/model">MODEL</a><a href="/log">LOG</a><a href="/settings" aria-current="page">PENGATURAN</a>
+    </nav>
+  </header>
+  <div class="strip" aria-label="Status gateway">
+    <span id="strip-status"><span class="ok-dot" aria-hidden="true"></span><b>MEMUAT…</b></span>
+    <span id="strip-pool">POOL <b>—</b></span>
+    <span class="right">UTC <b id="clock">--:--:--</b></span>
+  </div>
+
+  <div class="sec-head">
+    <h2>PENGATURAN</h2>
+    <p>RINGKASAN BACA-SAJA DARI /metrics + /healthz · CONFIG MENTAH TIDAK PERNAH DITAMPILKAN</p>
+  </div>
+
+  <div class="panels">
+    <section class="panel" aria-label="Ringkasan runtime">
+      <div class="cap"><span>RUNTIME SAAT INI</span><span>LIVE</span></div>
+      <div class="body">
+        <dl class="kv" id="runtime-kv">
+          <dt>Kesehatan</dt><dd>memuat…</dd>
+          <dt>Key pool</dt><dd>memuat…</dd>
+          <dt>Cooldown / Retire</dt><dd>memuat…</dd>
+          <dt>Deployment circuit terbuka</dt><dd>memuat…</dd>
+          <dt class="note">Nilai dari eksposisi metrics proses ini. Mengubah pengaturan tetap lewat config.toml (hot reload) atau Admin API.</dd>
+        </dl>
+      </div>
+    </section>
+    <section class="panel" aria-label="Endpoint">
+      <div class="cap"><span>ENDPOINT KONSOL</span><span>GET</span></div>
+      <div class="body">
+        <dl class="kv">
+          <dt>/</dt><dd>Papan Pool</dd>
+          <dt>/pool</dt><dd>Client keys (Admin API)</dd>
+          <dt>/model</dt><dd>Alias &amp; agregat</dd>
+          <dt>/log</dt><dd>Audit + usage</dd>
+          <dt>/providers</dt><dd>Pool per deployment</dd>
+          <dt>/deployments</dt><dd>Circuit &amp; in-flight</dd>
+          <dt>/profiles</dt><dd>Profil &amp; rantai override</dd>
+          <dt>/semantic</dt><dd>Semantic cache</dd>
+          <dt>/realtime</dt><dd>Kontrak sesi WS</dd>
+          <dt>/share</dt><dd>Share persisten</dd>
+        </dl>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    <span>GATEWHY · AI GATEWAY</span>
+    <span>HALAMAN INI TIDAK PERNAH MENAMPILKAN ISI config.toml ATAU SECRET APA PUN</span>
+    <span class="push">DESIGN · IKEDA DATAMATICS</span>
+  </footer>
+</div>
+<script src="/assets/console.js"></script>
+<script>
+(function(){
+  "use strict";
+  gwBoot();
+
+  async function load(){
+    var kv = document.getElementById("runtime-kv");
+    try{
+      var h = await fetch("/healthz",{cache:"no-store"});
+      var series = await gwMetrics();
+      var avail=0, cool=0, ret=0, total=0, openCircuits=0;
+      series.forEach(function(s){
+        if(s.name==="gatewhy_pool_keys"){ total++; if(s.labels.state==="available") avail++; else if(s.labels.state==="cooldown") cool++; else if(s.labels.state==="retired") ret++; }
+        if(s.name==="gatewhy_circuit_open" && s.value>0) openCircuits++;
+      });
+      kv.innerHTML =
+        '<dt>Kesehatan</dt><dd>'+(h.ok?"OK · /healthz 200":"TAK TERJANGKAU · "+h.status)+'</dd>'+
+        '<dt>Key pool tersedia</dt><dd>'+avail+' / '+total+'</dd>'+
+        '<dt>Cooldown / Retire</dt><dd>'+cool+' / '+ret+'</dd>'+
+        '<dt>Deployment circuit terbuka</dt><dd>'+openCircuits+'</dd>'+
+        '<dt class="note">Nilai dari eksposisi metrics proses ini. Mengubah pengaturan tetap lewat config.toml (hot reload) atau Admin API.</dd>';
+    }catch(e){
+      kv.innerHTML = '<dt>Kesehatan</dt><dd>TAK TERJANGKAU</dd>';
+    }
+  }
+  load();
+  setInterval(load, 5000);
+})();
+</script>
+</body>
+</html>
